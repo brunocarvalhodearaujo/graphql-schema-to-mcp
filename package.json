@@ -29,6 +29,12 @@
     "ts-jest": "^29.4.15",
     "typescript": "^6.0.3"
   },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "graphql": "^17.1.0",
+    "zod": "^4.6.7"
+  },
   "jest": {
     "resetMocks": true,
     "clearMocks": true,
@@ -78,11 +84,5 @@
         "lines": 95
       }
     }
-  },
-  "dependencies": {
-    "@modelcontextprotocol/client": "^2.6.0",
-    "@modelcontextprotocol/server": "^2.6.0",
-    "graphql": "^17.1.0",
-    "zod": "^4.6.7"
   }
 }
