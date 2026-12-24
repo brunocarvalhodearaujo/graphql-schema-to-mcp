@@ -29,11 +29,45 @@ function schemaError(message: string): Error {
   return new Error(formatStructuredError(createStructuredError('SCHEMA_ERROR', message)));
 }
 
+/** SDK v1.x synchronous duplicate-registration messages (verified in dist/cjs/server/mcp.js). */
+const DUPLICATE_REGISTRATION_MESSAGE = /^(Tool|Resource)(?: template)? (.+) is already registered$/;
+
+/**
+ * T021/US3 — converts a duplicate registration detected by the SDK into the canonical
+ * REGISTRATION_CONFLICT envelope error (contract §Codes: the case "should be rare"). Detection
+ * happens at registration time because `schemaToMcp` is synchronous and the SDK exposes no
+ * synchronous public introspection of registered names — the SDK's own atomic check IS the
+ * preflight here. Artifacts registered before detection stay on the server (inherent to converting
+ * a synchronous API; normal intra-schema collisions are already resolved with ordinal suffixes).
+ * Non-duplicate failures propagate unchanged so unrelated bugs are never masked.
+ */
+function asRegistrationConflict(error: unknown): Error | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const match = DUPLICATE_REGISTRATION_MESSAGE.exec(error.message);
+  if (!match) return undefined;
+  const [, kind, name] = match;
+  const message =
+    kind === 'Tool'
+      ? `tool '${name}' já registrada em contexto externo`
+      : `resource '${name}' já registrado em contexto externo`;
+  return new Error(formatStructuredError(createStructuredError('REGISTRATION_CONFLICT', message)));
+}
+
+/** Runs one registration stage, converting SDK duplicate detection into REGISTRATION_CONFLICT. */
+function registerSafely(register: () => void): void {
+  try {
+    register();
+  } catch (error) {
+    throw asRegistrationConflict(error) ?? error;
+  }
+}
+
 /**
  * Registers automatically on the McpServer the artifacts derived from the GraphQL schema:
  * operation fields as tools (US1) and type-derived resources/templates (US2). Deterministic
- * operation; the received schema is not mutated. Error hardening (US3) integrates at this same
- * point, keeping the public contract stable (contracts/public-api.md).
+ * operation; the received schema is not mutated. Error hardening (US3): strict validation happens
+ * inside tool callbacks (T020) and registration duplicates are converted here (T021), keeping the
+ * public contract stable (contracts/public-api.md).
  */
 export function schemaToMcp(options: SchemaToMcpOptions): void {
   if (options === null || typeof options !== 'object') {
@@ -82,9 +116,11 @@ export function schemaToMcp(options: SchemaToMcpOptions): void {
     target.toolName = uniqueNames[index];
   });
 
-  registerOperationTools({ schema, mcpServer, registry, targets });
+  // Registration stages wrapped (T021): SDK duplicate detection is converted into the canonical
+  // REGISTRATION_CONFLICT error; any other failure propagates unchanged.
+  registerSafely(() => registerOperationTools({ schema, mcpServer, registry, targets }));
 
   // US2: static resources per catalogable type + §6 templates for id-identifiable object
   // types. Same deterministic visitation (alphabetical) and the same MappingRegistry.
-  registerResources({ schema, mcpServer, registry });
+  registerSafely(() => registerResources({ schema, mcpServer, registry }));
 }

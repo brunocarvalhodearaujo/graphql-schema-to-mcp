@@ -15,6 +15,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { buildSchema, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { schemaToMcp } from './index';
 
@@ -145,5 +146,42 @@ describe('schemaToMcp — US3 error propagation (T019, quickstart V3/V6)', () =>
 
     expect(res.isError).toBeFalsy();
     expect(firstText(res)).toBe(JSON.stringify({ todo: { id: 't1', title: 'item t1' } }));
+  });
+});
+
+describe('schemaToMcp — REGISTRATION_CONFLICT (T021)', () => {
+  // schemaToMcp is synchronous and the SDK exposes no synchronous public introspection of
+  // registered names, so detection happens via the SDK's own atomic duplicate check at
+  // registration time; schema-to-mcp.ts converts it into the canonical envelope (contract
+  // Rule 3: main-function errors for incorrect programmatic use are server-side diagnostics).
+
+  test('external tool name collision → REGISTRATION_CONFLICT in canonical format, aborts before US2 artifacts', async () => {
+    const schema = buildSchema('type Todo { id: ID! title: String }\ntype Query { todo(id: ID!): Todo }');
+    const mcpServer = new McpServer({ name: 'external-owner', version: '0.0.1' });
+    // Consumer pre-registered the very name schemaToMcp would publish (US2 artifacts would come
+    // after tools — their absence proves the abort happens at detection time).
+    mcpServer.registerTool('todo', { description: 'external tool' }, async (): Promise<CallToolResult> => ({
+      content: [{ type: 'text', text: 'external' }],
+    }));
+
+    expect(() => schemaToMcp({ schema, mcpServer })).toThrow(
+      /\[graphql-schema-to-mcp\] REGISTRATION_CONFLICT: tool 'todo'/
+    );
+  });
+
+  test('external static resource URI collision → REGISTRATION_CONFLICT naming the colliding URI', async () => {
+    const schema = buildSchema('type Todo { id: ID! title: String }\ntype Query { todos: [Todo!] }');
+    const mcpServer = new McpServer({ name: 'external-owner', version: '0.0.1' });
+    // Static catalog resource for `Todo` would be published at exactly this URI (schema-mapping §6).
+    mcpServer.registerResource(
+      'todo',
+      'graphql://types/todo',
+      { description: 'external resource', mimeType: 'application/json' },
+      async () => ({ contents: [] })
+    );
+
+    expect(() => schemaToMcp({ schema, mcpServer })).toThrow(
+      /\[graphql-schema-to-mcp\] REGISTRATION_CONFLICT: resource 'graphql:\/\/types\/todo'/
+    );
   });
 });

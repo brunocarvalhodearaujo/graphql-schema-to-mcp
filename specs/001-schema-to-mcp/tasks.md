@@ -109,12 +109,12 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ### Tests for User Story 3 (TDD — primeiro falhar) ⚠️
 
-- [ ] T019 [P] [US3] Escrever testes com falha de propagação de erros em `src/__tests__/error-propagation.test.ts`: tool derivada de `todo(id: ID!)` sem `id` → `INVALID_INPUT` com `field=id` e mensagem segura, sem execução GraphQL (assert via spy); resolver que lança string marcada como sensível → envelope `EXECUTION_ERROR` sem a sensível no output; chamada válida executa normalmente. Citar `data-model.md` `StructuredError.code`/`.message`/`.details` e as 4 regras de segurança do `contracts/error-contract.md`
+- [X] T019 [P] [US3] Escrever testes com falha de propagação de erros em `src/__tests__/error-propagation.test.ts`: tool derivada de `todo(id: ID!)` sem `id` → `INVALID_INPUT` com `field=id` e mensagem segura, sem execução GraphQL (assert via spy); resolver que lança string marcada como sensível → envelope `EXECUTION_ERROR` sem a sensível no output; chamada válida executa normalmente. Citar `data-model.md` `StructuredError.code`/`.message`/`.details` e as 4 regras de segurança do `contracts/error-contract.md`
 
 ### Implementation for User Story 3
 
-- [ ] T020 [US3] Conectar o envelope estruturado nos callbacks de tool (`src/registration/tools.ts`) e de resource read (`src/registration/resources.ts`): validação zod já aplicada pelo SDK vira `INVALID_INPUT`; `GraphQLError.message` é seguro (sanitizado pelo GraphQL), stack nunca; fallbacks catastróficos fora do controle da biblioteca ficam documentados no código
-- [ ] T021 [P] [US3] Adicionar o caminho `REGISTRATION_CONFLICT` em `src/schema-to-mcp.ts`: verificação de duplicatas nome/URI antes do registro e conversão de colisões não-resolvidas externas no envelope (rara — colisão normal já é resolvida por sufixo ordinal no naming)
+- [X] T020 [US3] Conectar o envelope estruturado nos callbacks de tool (`src/registration/tools.ts`) e de resource read (`src/registration/resources.ts`): validação zod já aplicada pelo SDK vira `INVALID_INPUT`; `GraphQLError.message` é seguro (sanitizado pelo GraphQL), stack nunca; fallbacks catastróficos fora do controle da biblioteca ficam documentados no código
+- [X] T021 [P] [US3] Adicionar o caminho `REGISTRATION_CONFLICT` em `src/schema-to-mcp.ts`: verificação de duplicatas nome/URI antes do registro e conversão de colisões não-resolvidas externas no envelope (rara — colisão normal já é resolvida por sufixo ordinal no naming)
 
 **Checkpoint**: todas as histórias independentes e endurecidas; nenhuma informação interna vaza ao cliente MCP.
 
