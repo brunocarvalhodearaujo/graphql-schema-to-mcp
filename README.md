@@ -221,3 +221,7 @@ amendment rules (MAJOR/MINOR/PATCH).
 ## Author
 
 Bruno Carvalho de Araujo — <brunocarvalhoderaraujo@gmail.com>
+
+## References and inspiration
+
+- [charlypoly/graphql-to-json-schema](https://github.com/charlypoly/graphql-to-json-schema)
