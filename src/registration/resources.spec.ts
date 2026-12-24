@@ -8,9 +8,8 @@
  * Names published here are stable — renaming them is a MAJOR change (constitution).
  */
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { buildSchema, GraphQLObjectType } from 'graphql';
 import type { GraphQLSchema } from 'graphql';
 import { schemaToMcp } from '../index';

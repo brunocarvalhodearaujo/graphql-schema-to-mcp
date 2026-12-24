@@ -10,7 +10,7 @@
  */
 
 import { GraphQLObjectType, GraphQLSchema } from 'graphql'; // valores: instanceof na validação de entradas
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; // valor: instanceof
+import { McpServer } from '@modelcontextprotocol/server'; // valor: instanceof
 import { createStructuredError, formatStructuredError } from './errors';
 import { resolveUniqueNames, sortedTypeNames } from './mapping/naming';
 import { createMappingRegistry, type MappingRegistry } from './registration/registry';
@@ -29,7 +29,7 @@ function schemaError(message: string): Error {
   return new Error(formatStructuredError(createStructuredError('SCHEMA_ERROR', message)));
 }
 
-/** SDK v1.x synchronous duplicate-registration messages (verified in dist/cjs/server/mcp.js). */
+/** MCP 2.x (@modelcontextprotocol/server) synchronous duplicate-registration messages — message text verified identical to the v1 line in the published 2.6.0 dist (research D6). */
 const DUPLICATE_REGISTRATION_MESSAGE = /^(Tool|Resource)(?: template)? (.+) is already registered$/;
 
 /**

@@ -10,8 +10,8 @@
  * Executar via `npm run example` (o client da história sobe este servidor).
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { McpServer } from '@modelcontextprotocol/server'
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { schemaToMcp } from '../../src'
 import { buildDemoSchema } from '../shared/demo-schema'
 

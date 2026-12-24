@@ -23,7 +23,7 @@
 
 import { graphql } from 'graphql';
 import type { GraphQLArgument, GraphQLField, GraphQLSchema } from 'graphql';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
 import { createStructuredError, formatStructuredError, type StructuredErrorCode } from '../errors';

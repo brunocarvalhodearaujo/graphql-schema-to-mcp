@@ -1,8 +1,10 @@
 /**
  * História: Express + Streamable HTTP (stateless).
  *
- * Servidor MCP sobre `node:http` via Express, no padrão de referência do SDK
- * (`StreamableHTTPServerTransport` com `sessionIdGenerator: undefined`): cada POST em
+ * Servidor MCP sobre `node:http` via Express, no padrão de referência dos pacotes MCP 2.x
+ * (`NodeStreamableHTTPServerTransport` de `@modelcontextprotocol/node`, wrapper fino sobre o
+ * transporte web-standard — mesmas opções do `StreamableHTTPServerTransport` v1 — com
+ * `sessionIdGenerator: undefined`): cada POST em
  * `/mcp` cria um transport NOVO e o fecha quando a resposta termina — nenhum estado é
  * mantido entre requests (escala horizontal sem sticky sessions). `enableJsonResponse`
  * faz o servidor responder JSON direto em vez de abrir stream SSE.
@@ -10,8 +12,8 @@
  * Executar: `npm run example:http:server` (porta padrão 3000; ajuste com PORT).
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { McpServer } from '@modelcontextprotocol/server'
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import type { Request, Response } from 'express'
 import express from 'express'
 import { schemaToMcp } from '../../src'
@@ -36,7 +38,7 @@ app.use(express.json());
 
 app.post('/mcp', (req: Request, res: Response) => {
   void (async () => {
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // modo stateless — sem cabeçalho Mcp-Session-Id
       enableJsonResponse: true,
     });

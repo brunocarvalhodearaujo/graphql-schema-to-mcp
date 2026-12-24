@@ -32,8 +32,8 @@ import {
 } from 'graphql'; // valores: instanceof na detecção de kinds/wrappers
 import type { GraphQLField, GraphQLNamedType, GraphQLOutputType } from 'graphql';
 import { graphql } from 'graphql';
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'; // valores: new ResourceTemplate
-import type { ReadResourceCallback, ReadResourceTemplateCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server'; // valores: new ResourceTemplate
+import type { ReadResourceCallback, ReadResourceTemplateCallback } from '@modelcontextprotocol/server';
 import { createStructuredError, formatStructuredError } from '../errors';
 import { describeType, type CatalogEntry } from '../mapping/descriptors';
 import { buildSelectionSet } from '../mapping/selection-set';
