@@ -1,5 +1,9 @@
 # graphql-schema-to-mcp
 
+[![en](https://img.shields.io/badge/lang-en-red.svg)](README.md) [![pt-br](https://img.shields.io/badge/lang-pt--br-green.svg)](README.pt-br.md)
+
+Read this document in other languages: [🇺🇸 English](README.md) | [🇧🇷 Português (pt-BR)](README.pt-br.md)
+
 Bridge that exposes GraphQL schemas as tools for
 [Model Context Protocol](https://modelcontextprotocol.io/) clients. The idea is that each MCP
 tool is derived deterministically from the Query/Mutation fields of a GraphQL schema, with
@@ -210,8 +214,14 @@ variables or local config outside version control, and published tool/resource n
 ## Language
 
 - **English**: these documents, code comments, and narrative artifacts going forward.
-- Identifiers in code (variables, classes, functions, endpoints) and technical IDs
-  such as `FR-001`, `SC-001`, `T001` stay in English / standard format.
+- **Portuguese (pt-BR)**: a manual mirror of this document at `README.pt-br.md`, kept as a
+  translation for readers. `README.md` is the source of truth; when its English content changes,
+  update the translation too. The badge pattern follows
+  [`jonatasemidio/multilanguage-readme-pattern`](https://github.com/jonatasemidio/multilanguage-readme-pattern)
+  (file naming per W3C/IANA language tags).
+
+Identifiers in code (variables, classes, functions, endpoints) and technical IDs
+such as `FR-001`, `SC-001`, `T001` stay in English / standard format.
 
 Note: previously, narrative artifacts and code comments were written in Brazilian Portuguese;
 that rule is now superseded — English takes over. Technical IDs remain in their original form
