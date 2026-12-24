@@ -7,11 +7,12 @@
  * - Origem de cada registro: `{ graphQLTypeName, fieldName }` chega via `OperationToolTarget`
  *   e é gravada no MappingRegistry (`byGraphQLOpName`) — qualquer tool publicada é
  *   rastreável até o elemento do SDL que a originou.
- * - O shape registrado junto ao SDK é propositalmente permissivo (`z.unknown()` com
- *   `.describe(...)`/`.default(...)`/`.optional()`): o pré-parse do SDK v1.32.3 (validateToolInput)
- *   intercepta falhas de validação ANTES do callback e as devolve com mensagem própria —
- *   fora do envelope canônico do contrato de erros. A validação estrita (shape zod real de
- *   type-to-zod) + envelope `INVALID_INPUT` pertencem à US3 (T019/T020); ver nota no callback.
+ * - The shape registered with the SDK is deliberately permissive (`z.unknown()` with
+ *   `.describe(...)`/`.default(...)`/`.optional()`): the SDK v1.32.3 pre-parse (validateToolInput)
+ *   intercepts validation failures BEFORE the callback and returns its own message — outside the
+ *   canonical error envelope. That is why strict validation (T020/US3) happens INSIDE the callback,
+ *   using the zod derived from the SDL (`ArgumentBinding.zodField`): a failure becomes an
+ *   `INVALID_INPUT` envelope with `field=` before any GraphQL execution (quickstart V3).
  * - Args via variáveis GraphQL (`$nome: Tipo` com tipo de `arg.type.toString()`): execução
  *   coerente para todos os kinds (escalar/enum/lista/input object) sem usar o API obsoleto
  *   `astFromValue` (removido no v18). Argumento omitido ⇒ fora do documento ⇒ o próprio
@@ -25,6 +26,7 @@ import type { GraphQLArgument, GraphQLField, GraphQLSchema } from 'graphql';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
+import { createStructuredError, formatStructuredError, type StructuredErrorCode } from '../errors';
 import { argumentToBinding, type ArgumentBinding } from '../mapping/type-to-zod';
 import { compareAlphabetically } from '../mapping/naming';
 import { buildSelectionSet } from '../mapping/selection-set';
@@ -64,7 +66,37 @@ interface ArgEntry {
   binding: ArgumentBinding;
 }
 
-/** Constrói o documento GraphQL executado pela tool: verbo + nome de operação + args como variáveis. */
+/** Canonical error result visible to the client (error contract §Formato): `isError: true` + one-line envelope. */
+function toolError(
+  code: StructuredErrorCode,
+  message: string,
+  details?: Record<string, unknown>
+): { content: Array<{ type: 'text'; text: string }>; isError: true } {
+  return {
+    content: [{ type: 'text', text: formatStructuredError(createStructuredError(code, message, details)) }],
+    isError: true,
+  };
+}
+
+/**
+ * FIXED deterministic EXECUTION_ERROR message for tools. We do NOT forward `GraphQLError.message`
+ * to the client: in graphql-js v17 an Error thrown by a resolver is wrapped via `ensureGraphQLError`,
+ * which preserves the raw message verbatim (`new GraphQLError(err.message, { originalError })`) —
+ * GraphQL does NOT sanitize resolver secrets. Forwarding it would leak credentials/paths (error
+ * contract Security Rules 1 and 4; V6/FR-008), which override the Rule 2 permission. The field name
+ * comes from the SDL — deterministic and allowed by Rule 2.
+ */
+function executionFailureMessage(fieldName: string): string {
+  return `operação '${fieldName}' falhou na execução`;
+}
+
+/**
+ * Builds the GraphQL document executed by the tool: verb + operation name + args as variables.
+ * `provided` holds values ALREADY strictly validated by zod (T020) — SDL defaults were materialized
+ * during parsing (`ArgumentBinding.zodField.default(...)`), so omitted-with-default args arrive
+ * explicitly while omitted-without-default stay out of the document (§4 defaults row: the executor
+ * applies whatever the SDL declares).
+ */
 function buildOperationDocument(
   target: OperationToolTarget,
   schema: GraphQLSchema,
@@ -136,18 +168,45 @@ export function registerOperationTools(options: RegisterOperationToolsOptions): 
     registry.byGraphQLOpName.set(`${target.graphQLTypeName}.${target.fieldName}`, target.toolName);
 
     mcpServer.registerTool(target.toolName, { description, inputSchema: registeredShape }, async (args) => {
-      const provided = args as Record<string, unknown>;
+      // T020/US3 — strict per-argument validation with the SDL-derived zod. A failure returns the
+      // canonical envelope BEFORE GraphQL execution: no resolver runs for invalid input (V3).
+      // Messages are deterministic and safe: names/types come from the SDL (contract Rule 2); the
+      // received value itself is never echoed back to the client.
+      const validatedValues: Record<string, unknown> = {};
+      for (const { arg, binding } of entries) {
+        const providedValue = (args as Record<string, unknown>)[binding.graphQLName];
+        const parsed = binding.zodField.safeParse(providedValue);
+        if (!parsed.success) {
+          // Missing required argument uses the contract example wording verbatim; other failures
+          // point at the expected SDL type (e.g. `argumento "id" não corresponde a ID!`).
+          const isMissing = providedValue === undefined && binding.isRequired;
+          const message = isMissing
+            ? `argumento "${binding.graphQLName}" é obrigatório e não pode ser nulo`
+            : `argumento "${binding.graphQLName}" não corresponde a ${arg.type.toString()}`;
+          return toolError('INVALID_INPUT', message, { field: binding.graphQLName });
+        }
+        validatedValues[binding.graphQLName] = parsed.data;
+      }
 
-      // TODO(T020/US3): validação estrita com `bindings` → envelope INVALID_INPUT antes de
-      // executar; hoje o shape registrado é permissivo e a execução segue adiante (§5 regra 2).
-      const { source, variableValues } = buildOperationDocument(target, schema, entries, provided);
-      const result = await graphql({ schema, source, variableValues });
+      const { source, variableValues } = buildOperationDocument(target, schema, entries, validatedValues);
+      let result;
+      try {
+        result = await graphql({ schema, source, variableValues });
+      } catch {
+        // Catastrophic fallback outside the library's control: graphql() resolves with data-or-errors
+        // per its public contract — this arm exists so that NOTHING raw from JS reaches the client
+        // (contract Rule 1). Fixed safe message; no stack/paths.
+        return toolError('EXECUTION_ERROR', executionFailureMessage(target.fieldName));
+      }
 
-      // §5 regra 2 (leitura literal): content[] com JSON.stringify(result.data ?? result.errors ?? null).
-      // O `?? null` final é defensivo e documentado: graphql() sempre devolve data ou errors pelo
-      // contrato público (parse/validação/execução preenchem ao menos um) — o ramo não executa via
-      // API real, mas a fórmula é fixada literalmente pelo §5 regra 2 do contrato de mapeamento.
-      return { content: [{ type: 'text', text: JSON.stringify(result.data ?? result.errors ?? null) }] };
+      // §5 rule 2 (literal read) hardened by US3: `errors` is no longer serialized as an array in
+      // content[] and instead becomes the EXECUTION_ERROR envelope — resolver/validator messages are
+      // not trustworthy (see executionFailureMessage). Data missing + no errors is unreachable via
+      // the public API; the `?? null` stays fixed literally by §5 rule 2.
+      if (result.errors) {
+        return toolError('EXECUTION_ERROR', executionFailureMessage(target.fieldName));
+      }
+      return { content: [{ type: 'text', text: JSON.stringify(result.data ?? null) }] };
     });
   }
 }

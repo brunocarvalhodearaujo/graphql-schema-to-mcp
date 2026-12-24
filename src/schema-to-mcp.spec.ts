@@ -256,18 +256,17 @@ describe('schemaToMcp — seleção e execução (§5/§7 schema-mapping)', () =
     expect(payload).toEqual({ greet: 'olá mundo' });
   });
 
-  test('argumento obrigatório omitido vira erro de validação GraphQL no content[] (envelope completo é US3/T019-T020)', async () => {
+  test('argumento obrigatório omitido → envelope INVALID_INPUT com field=term (US3/T019-T020; antes: errors[] serializado)', async () => {
     const schema = buildSchema('type Query { search(term: String!): String }');
 
     const { client } = await connectAfterRegister(schema);
-    // Shape permissivo (z.unknown) não intercepta; a validação fica com o executor GraphQL.
-    // §5 regra 2 (leitura literal): data ausente → errors serializados como texto em content[].
+    // T020: a validação estrita no callback intercepta ANTES do executor — o shape registrado
+    // permissivo permanece (V2/FR-003), mas a barreira canônica é agora o envelope do contrato.
     const res = await client.callTool({ name: 'search', arguments: {} });
 
-    expect(res.isError).toBeFalsy();
-    const payload = JSON.parse((res.content as Array<{ type: string; text: string }>)[0].text);
-    expect(Array.isArray(payload)).toBe(true);
-    expect(JSON.stringify(payload)).toContain('term');
+    expect(res.isError).toBe(true);
+    const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+    expect(text).toMatch(/^\[graphql-schema-to-mcp\] INVALID_INPUT: .+ \| field=term$/);
   });
 
   test('unions usam fragmentos inline pelos concretos em ordem alfabética (§7)', async () => {
@@ -356,7 +355,8 @@ describe('schemaToMcp — guardas defensivos com schemas programáticos fora do 
   test('objeto sem campos (construível só via API) registra a tool e o documento degrada para __typename', async () => {
     // A SDL exige ≥1 campo em tipos objeto; via API é construível. O guard de seleção (§5 regra 2)
     // devolve `{ __typename }`: o documento bem-formado chega ao executor, que rejeita o tipo vazio
-    // com erro estruturado no content[] — sem crash e sem documento sintaticamente inválido.
+    // — sem crash e sem documento sintaticamente inválido. US3/T020: a falha do executor vira
+    // envelope EXECUTION_ERROR seguro; a mensagem crua do GraphQL NÃO é repassada ao cliente.
     const Empty = new GraphQLObjectType({ name: 'Empty', fields: {} });
     const Query = new GraphQLObjectType({ name: 'Query', fields: { empty: { type: Empty } } });
     const schema = new GraphQLSchema({ query: Query });
@@ -366,10 +366,10 @@ describe('schemaToMcp — guardas defensivos com schemas programáticos fora do 
     expect(tools.map((t) => t.name)).toEqual(['empty']); // registro não é bloqueado pelo tipo degenerado
 
     const res = await client.callTool({ name: 'empty', arguments: {} });
-    expect(res.isError).toBeFalsy();
-    const payload = JSON.parse((res.content as Array<{ type: string; text: string }>)[0].text);
-    expect(Array.isArray(payload)).toBe(true); // data ausente → errors (§5 regra 2)
-    expect(JSON.stringify(payload)).toContain('must define one or more fields');
+    expect(res.isError).toBe(true);
+    const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+    expect(text).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: .+$/);
+    expect(text).not.toContain('must define one or more fields');
   });
 
   test('input object em posição de saída (impossível na SDL) não quebra — seleção cai para __typename', async () => {
@@ -382,11 +382,12 @@ describe('schemaToMcp — guardas defensivos com schemas programáticos fora do 
     const { client } = await connectAfterRegister(schema);
     // O documento gerado é `query T { t { __typename } }` — bem-formado thanks ao fallback do
     // guard (tipo que não é union/interface nem objeto selecionável → __typename). O executor
-    // rejeita o tipo na validação de schema, devolvendo erro estruturado no content[].
+    // rejeita o tipo na validação de schema. US3/T020: envelope EXECUTION_ERROR seguro; a causa
+    // interna ('must be Output Type') permanece fora da resposta ao cliente.
     const res = await client.callTool({ name: 't', arguments: {} });
-    expect(res.isError).toBeFalsy();
-    const payload = JSON.parse((res.content as Array<{ type: string; text: string }>)[0].text);
-    expect(Array.isArray(payload)).toBe(true);
-    expect(JSON.stringify(payload)).toContain('must be Output Type');
+    expect(res.isError).toBe(true);
+    const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+    expect(text).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: .+$/);
+    expect(text).not.toContain('must be Output Type');
   });
 });
