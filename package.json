@@ -8,6 +8,7 @@
   "type": "commonjs",
   "main": "dist/index.js",
   "typings": "dist/index.d.ts",
+  "repository": "https://github.com/brunocarvalhodearaujo/graphql-schema-to-mcp",
   "scripts": {
     "test": "jest --runInBand --no-cache --forceExit --coverage",
     "build": "tsc",
