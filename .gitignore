@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-examples/
+lambda/
+storage/
+.env
+junit.xml
+coverage/
+.DS_Store
+.terraform

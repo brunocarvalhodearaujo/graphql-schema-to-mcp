@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist-examples",
+    "declaration": false,
+    "types": ["node"],
+    // The base tsconfig pins rootDir to ./src; examples live outside it, so this config
+    // widens the root to the repo (emits dist-examples/src/** and dist-examples/examples/**).
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "examples/**/*"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-examples",
+    "src/**/*.test.ts",
+    "src/**/*.spec.ts",
+    "src/**/__tests__/**"
+  ]
+}

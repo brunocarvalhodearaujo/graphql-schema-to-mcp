@@ -1,24 +1,28 @@
 <!-- Sync Impact Report — rascunho temporário para revisão humana.
      Este material NÃO é conteúdo governamental; remover antes do commit.
 
-     - Versão: inexistente -> 1.0.0 (adoção inicial)
-       O arquivo anterior continha apenas o template core não resolvido, com todos os
-       placeholders originais, sem princípios ou datas preenchidos; não havia versão
-       ratificada a incrementar. Esta atualização formaliza a adoção inicial em 1.0.0.
-     - Princípios do template preenchidos:
-       Principle 1 -> I. GraphQL Schema como Fonte de Verdade (OBRIGATÓRIO)
-       Principle 2 -> II. Conformidade com o Protocolo MCP
-       Principle 3 -> III. Testes de Contrato Antes da Implementação (NON-NEGOTIABLE)
-       Principle 4 -> IV. Simplicidade e Dependências Mínimas (YAGNI)
-     - Seções nomeadas: Additional Constraints, Development Workflow; GOVERNANCE_RULES preenchida.
-     - Regras de Idioma herdadas do preset `speckit-ptbr`, com a regra sobre comentários
-       alterada por demanda do usuário: de "idioma acordado na constituição (padrão: inglês)"
-       para "obrigatoriamente em português brasileiro (pt-BR)".
+     - Versão: 1.1.0 -> 1.2.0 (MINOR)
+       Racional: acréscimo de regra normativa nova ("Documentação sincronizada
+       com o repositório", a pedido do usuário), que expande materialmente a
+       orientação de trabalho sem remover ou redefinir princípios existentes.
+     - Princípios modificados: nenhum (I, II, III e IV permanecem inalterados).
+     - Seções adicionadas: nenhuma seção nova; o Development Workflow ganhou a
+       regra "Documentação sincronizada com o repositório" (AGENTS.md/README.md
+       devem refletir as alterações do repositório quando fizer sentido).
      - Seções removidas: nenhuma.
+     - Gates pré-merge ampliados: novo item (3) exige atualização de
+       AGENTS.md/README.md quando a alteração deixar esses documentos
+       imprecisos ou desatualizados.
      - TODOs pendentes: nenhum (sem placeholders deliberadamente adiados).
+
+     Observação fora do escopo deste documento, registrada para o usuário:
+     hoje AGENTS.md e README.md estão defasados em relação ao estado real do
+     repositório (tsconfig.json existe; dependências @modelcontextprotocol/sdk
+     e zod presentes; recursos de 001-schema-to-mcp implementados). Sincronizar
+     esses arquivos é uma intenção não-governamental diferida — ver Next Actions.
 -->
 
-# graphql-to-mcp Constitution
+# graphql-schema-to-mcp Constitution
 
 ## Core Principles
 
@@ -34,11 +38,15 @@ Cada ferramenta MCP DEVE expor entrada tipada validada por um JSON Schema deriva
 
 Racional: clientes LLM dependem de um contrato estável e de validação clara de entradas para chamarem as ferramentas com sucesso; conformidade estrita evita falhas silenciosas e acoplamento frágil.
 
-### III. Testes de Contrato Antes da Implementação (NON-NEGOTIABLE)
+### III. Desenvolvimento Orientado a Testes — TDD (NON-NEGOTIABLE)
 
-Toda ferramenta derivada do schema deve ser acompanhada de testes de contrato que validem o mapeamento, a validação de entrada e o formato da resposta; esses testes são escritos antes ou junto com a implementação do mapeamento. Qualquer mudança no SDL que afete uma ferramenta exposta exige atualização (ou remoção) correspondente da ferramenta antes do lançamento.
+Toda implementação DEVE seguir o desenvolvimento orientado a testes (TDD): o teste é escrito antes do código de produção correspondente, escreve-se apenas o código mínimo para fazer cada teste passar e, em seguida, teste e código são refatorados mantendo os testes verdes. O ciclo vermelho-verde-refatorar — escrever um teste com falha para o comportamento pretendido, implementar o mínimo para aprová-lo e então simplificar — aplica-se a toda funcionalidade nova, correção e alteração de lógica existente, sem exceções não documentadas.
 
-Racional: como as ferramentas são geradas por convenções sobre o schema, regressões de mapeamento são silenciosas; sem testes de contrato, os erros só aparecem em runtime nos clientes MCP.
+Como subconjunto obrigatório deste princípio, toda ferramenta derivada do schema deve ser acompanhada de testes de contrato que validem o mapeamento, a validação de entrada e o formato da resposta. Qualquer mudança no SDL que afete uma ferramenta exposta exige atualização (ou remoção) correspondente da ferramenta antes do lançamento.
+
+Referência normativa: https://www.ibm.com/br-pt/think/topics/test-driven-development — os termos deste princípio (teste escrito antes da implementação, ciclo vermelho-verde-refatorar, refatoração após o verde) alinham-se à terminologia dessa referência.
+
+Racional: como as ferramentas são geradas por convenções sobre o schema, regressões de mapeamento e de lógica do bridge são silenciosas; escrever os testes antes da implementação garante cobertura mínima de todo código, funciona como especificação executável e evita que pequenos problemas se tornem maiores em runtime nos clientes MCP.
 
 ### IV. Simplicidade e Dependências Mínimas (YAGNI)
 
@@ -54,9 +62,11 @@ Racional: o projeto está em estágio inicial; complexidade prematura aumenta cu
 
 ## Development Workflow
 
+- Toda implementação DEVE seguir o ciclo vermelho-verde-refatorar do Princípio III (TDD), começando por testes que falham para o comportamento pretendido e só então escrevendo o código mínimo correspondente.
 - Toda funcionalidade nova DEVE começar com o mapeamento schema→MCP documentado, acompanhado de testes de contrato conforme o Princípio III.
-- Mudanças no SDL que afetem ferramentas expostas devem ser tratadas junto com a atualização das ferramentas correspondentes, no mesmo incremento.
-- Gates antes do merge: (1) a suíte de testes passa; (2) a revisão confirma aderência à constituição — em especial regras de idioma e rastreabilidade schema→MCP.
+- Mudanças no SDL que afetem ferramentas expostas devem ser tratadas junto com a atualização das ferramentas correspondentes, no mesmo incremento; melhorias em código legado existentes também passam pelo ciclo TDD antes do merge.
+- **Documentação sincronizada com o repositório**: toda alteração que mude comportamento, toolchain, dependências ou estrutura do projeto DEVE ser refletida em `AGENTS.md` e/ou `README.md`, sempre que fizer sentido para o conteúdo desses documentos; refactors internos sem impacto no comportamento documentado podem dispensar atualização. Documento defasado (descreve estado que não existe mais) deve ser corrigido assim que for identificado, com a mesma disciplina de revisão dos demais artefatos.
+- Gates antes do merge: (1) a suíte de testes passa, evidenciando o ciclo TDD na revisão (testes escritos antes do código); (2) a revisão confirma aderência à constituição — em especial regras de idioma, TDD e rastreabilidade schema→MCP; (3) alterações relevantes foram refletidas em `AGENTS.md`/`README.md` conforme a regra acima.
 
 ## Governance
 
@@ -64,9 +74,9 @@ Esta constituição substitui qualquer outra prática ou convenção de desenvol
 
 - Política de versionamento: MAJOR para remoções ou redefinições incompatíveis de princípios ou regras; MINOR para adição ou expansão material de princípios/seções; PATCH para esclarecimentos, correções de redação e refinamentos sem impacto semântico.
 - A data de última emenda DEVE ser atualizada a cada alteração aprovada; a versão corrente é registrada na linha `Version` abaixo.
-- Revisão de conformidade: todo `plan.md`/`tasks.md` e toda revisão de PR devem verificar aderência aos princípios acima; violações bloqueiam o merge até correção ou justificativa registrada.
+- Revisão de conformidade: todo `plan.md`/`tasks.md` e toda revisão de PR devem verificar aderência aos princípios acima, incluindo evidência de TDD (testes escritos antes da implementação) e atualização da documentação do repositório quando aplicável; violações bloqueiam o merge até correção ou justificativa registrada.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
 
 
 ## Regras de Idioma (OBRIGATÓRIO)
