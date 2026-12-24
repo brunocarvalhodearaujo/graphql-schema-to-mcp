@@ -6,8 +6,69 @@
   "license": "ISC",
   "keywords": [],
   "type": "commonjs",
-  "main": "index.js",
+  "main": "dist/index.js",
+  "typings": "dist/index.d.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "jest --runInBand --no-cache --forceExit --coverage",
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "jest": "^30.5.2",
+    "jest-junit": "^17.0.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^6.0.3"
+  },
+  "jest": {
+    "resetMocks": true,
+    "clearMocks": true,
+    "verbose": true,
+    "testTimeout": 30000,
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "coverageReporters": [
+      "text-summary",
+      "lcov",
+      "cobertura"
+    ],
+    "reporters": [
+      "default",
+      "jest-junit"
+    ],
+    "collectCoverage": true,
+    "collectCoverageFrom": [
+      "src/**/*.{ts,js}",
+      "!src/**/*.{test,spec}.{ts,js}"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/dist"
+    ],
+    "testRegex": "(test|src|__test__)/.*\\.(spec|test)\\.(js|ts)$",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(?:htmlparser2|escape-string-regexp|entities|domhandler|domutils|domelementtype|dom-serializer)/)"
+    ],
+    "transform": {
+      "^.+\\.(ts|tsx)$": [
+        "ts-jest",
+        {}
+      ],
+      "^.+\\.(js|jsx|mjs)$": [
+        "ts-jest",
+        {
+          "isolatedModules": true,
+          "useESM": false
+        }
+      ]
+    },
+    "coverageThreshold": {
+      "global": {
+        "statements": 95,
+        "branches": 95,
+        "functions": 95,
+        "lines": 95
+      }
+    }
   }
 }
