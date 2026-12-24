@@ -10,12 +10,16 @@
   "typings": "dist/index.d.ts",
   "scripts": {
     "test": "jest --runInBand --no-cache --forceExit --coverage",
-    "build": "tsc"
+    "build": "tsc",
+    "build:example": "tsc -p tsconfig.examples.json",
+    "example": "npm run build:example && node dist-examples/examples/express-server.js"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
+    "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
+    "express": "^5.0.0",
     "jest": "^30.5.2",
     "jest-junit": "^17.0.0",
     "ts-jest": "^29.4.15",
@@ -73,6 +77,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "graphql": "^17.1.0"
+    "graphql": "^17.1.0",
+    "zod": "^4.6.7"
   }
 }
