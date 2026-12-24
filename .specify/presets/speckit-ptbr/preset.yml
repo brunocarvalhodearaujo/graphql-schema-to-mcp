@@ -1,0 +1,40 @@
+schema_version: "1.0"
+
+preset:
+  id: "speckit-ptbr"
+  name: "Spec Kit PT-BR"
+  version: "1.0.0"
+  description: "Templates, constituição e comandos do Spec Kit em português (pt-BR)"
+  author: "Você"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=0.9.0"
+
+provides:
+  templates:
+    - type: "template"
+      name: "spec-template"
+      file: "templates/spec-template.pt-BR.md"
+      description: "Template de especificação em português (pt-BR)"
+      strategy: "replace"
+    - type: "template"
+      name: "plan-template"
+      file: "templates/plan-template.pt-BR.md"
+      description: "Template de plano de implementação em português (pt-BR)"
+      strategy: "replace"
+    - type: "template"
+      name: "tasks-template"
+      file: "templates/tasks-template.pt-BR.md"
+      description: "Template de lista de tarefas em português (pt-BR)"
+      strategy: "replace"
+    - type: "template"
+      name: "constitution-template"
+      file: "templates/constitution-ptbr.md"
+      description: "Regra de idioma pt-BR adicionada à constituição do projeto"
+      strategy: "append"
+
+tags:
+  - "i18n"
+  - "pt-br"
+  - "language"

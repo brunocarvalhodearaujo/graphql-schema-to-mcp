@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "speckit-ptbr": {
+      "version": "1.0.0",
+      "source": "local",
+      "manifest_hash": "sha256:0ec358e0bb2751809edf67340e1a997bbc23dcec28419e203c63eb3e7c825ce7",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {},
+      "registered_skills": {},
+      "installed_at": "2026-12-24T17:30:55.998302+00:00"
+    }
+  }
+}

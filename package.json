@@ -2,9 +2,9 @@
   "name": "graphql-to-mcp",
   "version": "1.0.0",
   "description": "",
-  "keywords": [],
   "author": "Bruno Carvalho de Araujo <brunocarvalhoderaraujo@gmail.com>",
   "license": "ISC",
+  "keywords": [],
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
