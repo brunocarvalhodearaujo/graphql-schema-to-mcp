@@ -18,8 +18,8 @@ de ferramentas.
 ### Quickstart (stdio)
 
 ```ts
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { graphql } from 'graphql';
 import { schemaToMcp } from 'graphql-schema-to-mcp';
 
@@ -84,8 +84,8 @@ exemplo um endpoint Streamable HTTP sem estado:
 
 ```ts
 import express from 'express';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { McpServer } from '@modelcontextprotocol/server';
 import { schemaToMcp } from 'graphql-schema-to-mcp';
 
 const schema = /* seu esquema GraphQL */;
@@ -94,7 +94,7 @@ app.use(express.json());
 
 app.post('/mcp', (req, res) => {
   try {
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless mode
       enableJsonResponse: true,
     });
@@ -135,9 +135,10 @@ diretamente de `src/`, portanto não é necessário nenhum passo de empacotament
 - **Runtime**: Node.js, módulos CommonJS (`"type": "commonjs"` no `package.json`). Não há campo
   `engines`; as dependências atuais exigem Node `^22 || ^24 || >=26`.
 - **Linguagem**: TypeScript, compilado para `dist/` (veja [Primeiros passos](#primeiros-passos)).
-- **Dependências** (`graphql-schema-to-mcp` em si): `graphql`, `@modelcontextprotocol/sdk`, `zod`.
-- **Dependências de desenvolvimento**: Jest + ts-jest + TypeScript; `express` é usado apenas pelo
-  exemplo HTTP.
+- **Dependências** (`graphql-schema-to-mcp` em si): `graphql`, `@modelcontextprotocol/server`,
+  `@modelcontextprotocol/client`, `zod`.
+- **Dependências de desenvolvimento**: Jest + ts-jest + TypeScript; `express` e
+  `@modelcontextprotocol/node` (wrapper do transporte Node) são usados apenas pelo exemplo HTTP.
 
 ## Primeiros passos
 

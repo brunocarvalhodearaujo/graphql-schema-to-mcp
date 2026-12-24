@@ -11,7 +11,7 @@ Os exemplos usam o schema de demonstração em [`shared/demo-schema.ts`](./share
 ## Pré-requisitos
 
 ```bash
-npm install   # deps do repositório (graphql, @modelcontextprotocol/sdk, zod, express…)
+npm install   # deps do repositório (graphql, @modelcontextprotocol/{server,client}, zod, express…)
 ```
 
 Todos os exemplos são compilados por `tsconfig.examples.json` (saída em `dist-examples/`)
@@ -27,7 +27,7 @@ e importam a biblioteca direto de `src/` — não é preciso empacotar o pacote 
 
 | História | O que ensina | Como rodar |
 | --- | --- | --- |
-| [`express-http/`](./express-http/) | Servidor MCP stateless sobre Express com `StreamableHTTPServerTransport` (transporte novo por request, JSON response); cliente HTTP verifica tools via Streamable HTTP | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
+| [`express-http/`](./express-http/) | Servidor MCP stateless sobre Express com `NodeStreamableHTTPServerTransport` de `@modelcontextprotocol/node` (transporte novo por request, JSON response); cliente HTTP verifica tools via Streamable HTTP | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
 
 ## Verificação manual (opcional)
 

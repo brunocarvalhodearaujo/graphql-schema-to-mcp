@@ -17,8 +17,8 @@ The public API has a single entry point: `schemaToMcp()`. Pass it your `GraphQLS
 ### Quickstart (stdio)
 
 ```ts
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { graphql } from 'graphql';
 import { schemaToMcp } from 'graphql-schema-to-mcp';
 
@@ -93,8 +93,8 @@ example a stateless Streamable HTTP endpoint:
 
 ```ts
 import express from 'express';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { McpServer } from '@modelcontextprotocol/server';
 import { schemaToMcp } from 'graphql-schema-to-mcp';
 
 const schema = /* your GraphQL schema */;
@@ -103,7 +103,7 @@ app.use(express.json());
 
 app.post('/mcp', async (req, res) => {
   try {
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless mode
       enableJsonResponse: true,
     });
@@ -143,8 +143,10 @@ directly from `src/`, so no packaging step is needed.
 - **Runtime**: Node.js, CommonJS modules (`"type": "commonjs"` in `package.json`).
   There is no `engines` field; the current dependencies require Node `^22 || ^24 || >=26`.
 - **Language**: TypeScript, compiled to `dist/` (see [Getting started](#getting-started)).
-- **Dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/sdk`, `zod`.
-- **Dev dependencies**: Jest + ts-jest + TypeScript; `express` is used by the HTTP example only.
+- **Dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/server`,
+  `@modelcontextprotocol/client`, `zod`.
+- **Dev dependencies**: Jest + ts-jest + TypeScript; `express` and `@modelcontextprotocol/node`
+  (Node transport wrapper) are used by the HTTP example only.
 
 ## Getting started
 
