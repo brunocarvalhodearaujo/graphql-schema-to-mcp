@@ -8,3 +8,4 @@ junit.xml
 coverage/
 .DS_Store
 .terraform
+*.log
