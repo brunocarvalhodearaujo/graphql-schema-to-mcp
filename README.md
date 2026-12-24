@@ -97,8 +97,8 @@ const schema = /* your GraphQL schema */;
 const app = express();
 app.use(express.json());
 
-app.post('/mcp', (req, res) => {
-  void (async () => {
+app.post('/mcp', async (req, res) => {
+  try {
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless mode
       enableJsonResponse: true,
@@ -110,7 +110,9 @@ app.post('/mcp', (req, res) => {
 
     await mcpServer.connect(transport);
     await transport.handleRequest(req, res, req.body);
-  })().catch(() => res.status(500).end());
+  } catch {
+    res.status(500).end()
+  }
 });
 
 app.listen(3000);
