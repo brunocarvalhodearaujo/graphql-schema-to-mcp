@@ -44,6 +44,11 @@ export interface RegisterResourcesOptions {
   schema: GraphQLSchema;
   mcpServer: McpServer;
   registry: MappingRegistry;
+  /**
+   * Contexto GraphQL repassado às execuções de leitura/enumeração (feature 005, research D1 /
+   * data-model.md § 4). Opcional e aditivo: ausente ⇒ `undefined` = comportamento pré-feature (G-C3).
+   */
+  contextValue?: unknown;
 }
 
 /** Safe fixed messages for read failures (§6) — never carry GraphQL/JS internals. */
@@ -155,15 +160,17 @@ function successResult(uri: URL, payload: unknown): { contents: Array<{ uri: str
 /**
  * `list` callback for templates with an enumerable equivalent (§6). Failures degrade to an
  * empty listing — enumeration must never leak GraphQL internals nor break resources/list.
+ * `contextValue` (feature 005, D1): mesmo contexto da troca entregue ao executor; ausente ⇒ undefined.
  */
 function makeCollectionListCallback(
   schema: GraphQLSchema,
   candidate: QueryFieldCandidate,
-  plural: string
+  plural: string,
+  contextValue?: unknown
 ): () => Promise<{ resources: Array<{ uri: string; name: string }> }> {
   return async () => {
     const source = `query ${operationName(candidate.fieldName)} { ${candidate.fieldName} { id } }`;
-    const result = await graphql({ schema, source });
+    const result = await graphql({ schema, source, contextValue });
     if (result.errors) return { resources: [] };
     const items = (result.data as Record<string, unknown>)[candidate.fieldName] as unknown[];
     // Only `id` is selected because it is the single property the heuristic guarantees;
@@ -184,7 +191,7 @@ function makeCollectionListCallback(
  * The received schema is not mutated (data-model Regra 2).
  */
 export function registerResources(options: RegisterResourcesOptions): void {
-  const { schema, mcpServer, registry } = options;
+  const { schema, mcpServer, registry, contextValue } = options;
 
   const candidates = queryFieldCandidates(schema);
   const staticDefs: StaticResourceDef[] = [];
@@ -230,7 +237,7 @@ export function registerResources(options: RegisterResourcesOptions): void {
     // `{ list: undefined }` explicitly (constructor contract + §6 wording): no enumeration
     // unless a documented equivalent query exists.
     const template = new ResourceTemplate(uriTemplate, {
-      list: def.listField ? makeCollectionListCallback(schema, def.listField, plural) : undefined,
+      list: def.listField ? makeCollectionListCallback(schema, def.listField, plural, contextValue) : undefined,
     });
 
     const readCallback: ReadResourceTemplateCallback = async (uri, variables) => {
@@ -241,7 +248,9 @@ export function registerResources(options: RegisterResourcesOptions): void {
         const source =
           `query ${operationName(def.readField.fieldName)}($${variableName}: ${arg.type.toString()})` +
           ` { ${def.readField.fieldName}(${variableName}: $${variableName})${selection} }`;
-        const result = await graphql({ schema, source, variableValues: { [variableName]: variables.id } });
+        // Feature 005 (research D1): o MESMO contexto da troca entregue ao executor — a leitura
+        // template observa o valor computado para a requisição (FR-003/G-C6); ausente ⇒ undefined.
+        const result = await graphql({ schema, source, variableValues: { [variableName]: variables.id }, contextValue });
 
         const data = result.data as Record<string, unknown> | null;
         if (result.errors || data === null || data[def.readField.fieldName] == null) {

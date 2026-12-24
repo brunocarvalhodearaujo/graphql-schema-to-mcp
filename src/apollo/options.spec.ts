@@ -5,8 +5,10 @@
  * Nenhum import de `@apollo/server` em nenhum arquivo de `src/` (research D2).
  */
 
+import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { apolloMcpPlugin } from './plugin';
 import { validateApolloMcpOptions } from './options';
 
 /** Versão real do pacote — o default de `serverVersion` deve espelhar este valor. */
@@ -123,6 +125,63 @@ describe('validateApolloMcpOptions — data-model.md § 1', () => {
     }
   );
 });
+
+/**
+ * Feature 005 US3 (T009 — escritos ANTES da implementação do guard; vermelhos até T010):
+ * `context` não-função é rejeitado SÍNCRONAMENTE no instante da chamada com o envelope
+ * canônico SCHEMA_ERROR apontando field=context (data-model.md § 2, contracts G-C4,
+ * FR-004/SC-003). Reutiliza-se `optionError` do módulo; nenhum code novo em ERROR_CODES.
+ */
+describe('validateApolloMcpOptions / apolloMcpPlugin — opção context (005 US3)', () => {
+  const invalidContexts: Array<[string, unknown]> = [
+    ['string', 'texto'],
+    ['objeto vazio', {}],
+    ['número', 42],
+    ['array', []],
+    ['null', null],
+  ];
+
+  it.each(invalidContexts)(
+    'context não-função (%s) ⇒ rejeição síncrona canônica SCHEMA_ERROR com field=context',
+    (_label, invalidContext) => {
+      expectCanonicalFieldError(
+        captureThrow(() => validateApolloMcpOptions({ context: invalidContext as never })),
+        'context'
+      );
+    }
+  );
+
+  it('apolloMcpPlugin lança no instante da chamada — antes de qualquer efeito de rede (G1)', async () => {
+    // Mesma prova de ausência de efeito usada em plugin.spec.ts: a porta escolhida
+    // continua livre para qualquer processo — nada foi aberto antes do throw.
+    const port = 35900 + Math.floor(Math.random() * 200);
+    try {
+      expect(() => apolloMcpPlugin({ port, context: 'não-função' as never })).toThrow(
+        /\[graphql-schema-to-mcp\] SCHEMA_ERROR:.+\| field=context/
+      );
+      expect(await portIsReachable(port)).toBe(false);
+    } finally {
+      // Nada para limpar: nenhuma porta foi aberta (o factory lançou antes de criar listener).
+    }
+  });
+
+  it('factory válida (function) é aceita e preservada na forma resolvida sem alteração (G-C3)', () => {
+    const fn = (): unknown => ({ token: 'ok' });
+    expect(validateApolloMcpOptions({ context: fn }).context).toBe(fn);
+  });
+});
+
+/** Aguarda a porta aceitar conexões TCP (cópia do padrão de plugin.spec.ts). */
+function portIsReachable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: '127.0.0.1' });
+    socket.on('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('error', () => resolve(false));
+  });
+}
 
 /**
  * Regression guard do caminho até o package.json da raiz: o módulo é carregado em três

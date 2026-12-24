@@ -51,6 +51,11 @@ export interface RegisterOperationToolsOptions {
   mcpServer: McpServer;
   registry: MappingRegistry;
   targets: readonly OperationToolTarget[];
+  /**
+   * Contexto GraphQL repassado ao executor (feature 005, research D1 / data-model.md § 4).
+   * Opcional e aditivo: ausente ⇒ `undefined` no executor = comportamento pré-feature (G-C3).
+   */
+  contextValue?: unknown;
 }
 
 /** Descreve o tipo GraphQL de um argumento para o campo do inputSchema registrado. */
@@ -132,7 +137,7 @@ function buildOperationDocument(
  * A ordem dos targets é garantida determinística pelo orquestrador (typeMap alfabético).
  */
 export function registerOperationTools(options: RegisterOperationToolsOptions): void {
-  const { schema, mcpServer, registry, targets } = options;
+  const { schema, mcpServer, registry, targets, contextValue } = options;
 
   for (const target of targets) {
     // §5 regra 1: descrição da SDL ou fallback determinístico "Query: <campo>"/"Mutation: <campo>".
@@ -191,7 +196,9 @@ export function registerOperationTools(options: RegisterOperationToolsOptions): 
       const { source, variableValues } = buildOperationDocument(target, schema, entries, validatedValues);
       let result;
       try {
-        result = await graphql({ schema, source, variableValues });
+        // Feature 005 (research D1): contextValue entregue ao executor como contexto GraphQL da
+        // troca — ausente ⇒ undefined (= comportamento atual, G-C3). Nunca logado nem exposto.
+        result = await graphql({ schema, source, variableValues, contextValue });
       } catch {
         // Catastrophic fallback outside the library's control: graphql() resolves with data-or-errors
         // per its public contract — this arm exists so that NOTHING raw from JS reaches the client

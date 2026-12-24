@@ -116,6 +116,26 @@ export function createMcpListener(
         }
       }
 
+      // Feature 005 (research D2/D6): a factory de contexto — quando declarada — é computada
+      // UMA vez por requisição HTTP aceita em POST /mcp, após os guardas de rota/método e a
+      // validação do corpo, e ANTES da criação do transporte/McpServer da troca. O resultado
+      // (aguardado: cobre valor síncrono e Promise — data-model § "Fluxo de dados") fica na
+      // closure deste request e viaja para os resolvers através do schemaToMcp existente:
+      // isolamento estrutural entre requisições concorrentes (G-C2) e zero recomputação por
+      // operação/artefato (G-C1). Omissão ⇒ undefined = comportamento pré-feature (G-C3).
+      let contextValue: unknown;
+      if (options.context) {
+        try {
+          contextValue = await options.context(req);
+        } catch {
+          // G-C5/FR-005: a falha da factory — sync ou async, qualquer conteúdo que ela carregue
+          // (tokens são o caso de uso típico) — nunca chega ao cliente nem aos logs. O envelope
+          // canônico abaixo usa mensagem FIXA e determinística; como começa com o prefixo canônico,
+          // o catch externo o repassa verbatim sem qualquer internals adicionais.
+          throw new Error(canonicalMessage('EXECUTION_ERROR', 'falha ao computar o contexto da requisição MCP'));
+        }
+      }
+
       // Padrão stateless por request (research D4): transporte e servidor MCP novos aqui,
       // fechados quando a resposta termina — nenhum estado entre requests.
       const transport = new NodeStreamableHTTPServerTransport({
@@ -132,7 +152,8 @@ export function createMcpListener(
         version: options.serverVersion,
       });
       // Reutilização integral do mapeamento (G2): nenhuma regra própria de schema→MCP.
-      schemaToMcp({ schema, mcpServer });
+      // Feature 005 (G-C6): o contexto opcional da troca é o único delta — nada mais muda aqui.
+      schemaToMcp({ schema, mcpServer, contextValue });
 
       await mcpServer.connect(transport);
       await transport.handleRequest(req, res, parsedBody);

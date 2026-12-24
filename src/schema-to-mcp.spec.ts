@@ -390,3 +390,115 @@ describe('schemaToMcp — guardas defensivos com schemas programáticos fora do 
     expect(text).not.toContain('must be Output Type');
   });
 });
+
+/**
+ * T003 (feature 005 — research D1): plumbing NEUTRO `contextValue` em SchemaToMcpOptions.
+ * Testes escritos ANTES da implementação (TDD vermelho): os resolvers leem o 3º argumento
+ * (o contexto GraphQL) e ecoam um marcador; sem o campo propagado, asserções falham hoje.
+ * Nota de verificação: a variável intermediária abaixo evita o excess-property check do
+ * TypeScript enquanto `SchemaToMcpOptions` ainda não declara `contextValue` — evidência de
+ * vermelhidade compilável até T004 tornar o campo canônico.
+ */
+describe('schemaToMcp — contextValue plumbing (feature 005, D1)', () => {
+  const CONTEXT_MARKER = 'marcador-t003';
+
+  /** Resolvers que leem `context` (3º argumento do field resolver) e ecoam o marcador. */
+  function buildContextAwareSchema(): GraphQLSchema {
+    const schema = buildSchema(`
+      type Note { id: ID! body: String! }
+      type Query { note(id: ID!): Note, notes: [Note!]! }
+      type Mutation { addNote(body: String!): Note }
+    `);
+    const markerOf = (ctx: unknown): string =>
+      String((ctx as { marker?: unknown } | undefined)?.marker ?? 'ausente');
+    const query = schema.getQueryType();
+    const mutation = schema.getMutationType();
+    if (!query || !mutation) throw new Error('schema de teste sem Query/Mutation');
+
+    const fields = query.getFields();
+    fields.note.resolve = (_parent: unknown, args: Record<string, unknown>, ctx: unknown) => ({
+      id: String(args.id),
+      body: `ctx=${markerOf(ctx)}`,
+    });
+    // Enumeração deriva os ids do contexto — a URI listada prova que o callback observou o mesmo valor.
+    fields.notes.resolve = (_parent: unknown, _args: Record<string, unknown>, ctx: unknown) =>
+      [1, 2].map((i) => ({ id: `m-${markerOf(ctx)}-${i}`, body: '' }));
+    mutation.getFields().addNote.resolve = (_parent: unknown, _args: Record<string, unknown>, ctx: unknown) => ({
+      id: 'n-new',
+      body: `ctx=${markerOf(ctx)}`,
+    });
+    return schema;
+  }
+
+  /** Registra com (ou sem) contextValue e conecta um cliente in-memory — o consumidor real. */
+  async function connectWithContext(schema: GraphQLSchema, contextValue?: unknown): Promise<Client> {
+    const mcpServer = new McpServer({ name: 'context-plumbing', version: '0.0.1' });
+    const registrationOptions: {
+      schema: GraphQLSchema;
+      mcpServer: McpServer;
+      contextValue?: unknown;
+    } = { schema, mcpServer, ...(contextValue === undefined ? {} : { contextValue }) };
+    schemaToMcp(registrationOptions);
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    await mcpServer.connect(serverTransport);
+    const client = new Client({ name: 'context-plumbing-client', version: '0.0.1' });
+    await client.connect(clientTransport);
+    return client;
+  }
+
+  test('T003(a): tools de Query/Mutation devolvem aos resolvers o valor injetado via contextValue', async () => {
+    const schema = buildContextAwareSchema();
+    const client = await connectWithContext(schema, { marker: CONTEXT_MARKER });
+
+    const queryRes = await client.callTool({ name: 'note', arguments: { id: '7' } });
+    expect(queryRes.isError).toBeFalsy();
+    const queryPayload = JSON.parse((queryRes.content as Array<{ type: string; text: string }>)[0].text);
+    expect(queryPayload.note).toEqual({ id: '7', body: `ctx=${CONTEXT_MARKER}` });
+
+    const mutationRes = await client.callTool({ name: 'add-note', arguments: { body: 'olá' } });
+    expect(mutationRes.isError).toBeFalsy();
+    const mutationPayload = JSON.parse((mutationRes.content as Array<{ type: string; text: string }>)[0].text);
+    expect(mutationPayload.addNote.body).toBe(`ctx=${CONTEXT_MARKER}`);
+  });
+
+  test('T003(b): leitura template e enumeração observam o MESMO valor de contexto da troca', async () => {
+    const schema = buildContextAwareSchema();
+    const client = await connectWithContext(schema, { marker: CONTEXT_MARKER });
+
+    // Leitura via §6 template (readResource → graphql() com contextValue).
+    const read = await client.readResource({ uri: 'graphql://notes/9' });
+    const contents = read.contents[0];
+    expect('text' in contents).toBe(true);
+    expect(JSON.parse(String((contents as { text: string }).text))).toEqual({
+      id: '9',
+      body: `ctx=${CONTEXT_MARKER}`,
+    });
+
+    // Enumeração (collection list) derivada do MESMO valor — ids carregam o marcador.
+    const listed = await client.listResources();
+    const uris = listed.resources.map((r) => r.uri);
+    expect(uris).toEqual(
+      expect.arrayContaining([`graphql://notes/m-${CONTEXT_MARKER}-1`, `graphql://notes/m-${CONTEXT_MARKER}-2`])
+    );
+  });
+
+  test('T003(c): omitir contextValue preserva byte-a-byte o comportamento atual (G-C3)', async () => {
+    const schema = buildContextAwareSchema();
+    const client = await connectWithContext(schema); // sem contexto algum
+
+    const res = await client.callTool({ name: 'note', arguments: { id: '1' } });
+    expect(res.isError).toBeFalsy();
+    const payload = JSON.parse((res.content as Array<{ type: string; text: string }>)[0].text);
+    // Fallback determinístico dos resolvers — contexto "fantasma" nunca aparece.
+    expect(payload.note.body).toBe('ctx=ausente');
+
+    const read = await client.readResource({ uri: 'graphql://notes/1' });
+    const contents = read.contents[0];
+    expect(JSON.parse(String((contents as { text: string }).text)).body).toBe('ctx=ausente');
+
+    const listed = await client.listResources();
+    expect(listed.resources.map((r) => r.uri)).not.toEqual(
+      expect.arrayContaining([`graphql://notes/m-${CONTEXT_MARKER}-1`])
+    );
+  });
+});

@@ -22,6 +22,13 @@ export interface SchemaToMcpOptions {
   schema: GraphQLSchema;
   /** Servidor MCP que receberá os registros. */
   mcpServer: McpServer;
+  /**
+   * Contexto GraphQL entregue ao executor como `contextValue` (3º argumento de todo field
+   * resolver) — feature 005, research D1 / data-model.md § 4. Campo opcional e aditivo: a sua
+   * omissão (`undefined`) preserva byte-a-byte o comportamento pré-feature (G-C3). O valor é
+   * tratado como sensível: nunca é logado nem incorporado a mensagens visíveis ao cliente.
+   */
+  contextValue?: unknown;
 }
 
 /** Erro de desenvolvedor no servidor (uso programático incorreto): mensagem segura no formato canônico do envelope. Lançamento síncrono é aceitável neste caso — documentar no README (public-api.md "Pré-condições de entrada"). */
@@ -117,10 +124,13 @@ export function schemaToMcp(options: SchemaToMcpOptions): void {
   });
 
   // Registration stages wrapped (T021): SDK duplicate detection is converted into the canonical
-  // REGISTRATION_CONFLICT error; any other failure propagates unchanged.
-  registerSafely(() => registerOperationTools({ schema, mcpServer, registry, targets }));
+  // REGISTRATION_CONFLICT error; any other failure propagates unchanged. Feature 005 (D1): o
+  // contexto opcional é repassado a AMBOS os registradores — tools e resources executam com o
+  // mesmo `contextValue` da troca (o omitted ⇒ undefined = comportamento atual, G-C3).
+  const contextValue = (options as Partial<SchemaToMcpOptions>).contextValue;
+  registerSafely(() => registerOperationTools({ schema, mcpServer, registry, targets, contextValue }));
 
   // US2: static resources per catalogable type + §6 templates for id-identifiable object
   // types. Same deterministic visitation (alphabetical) and the same MappingRegistry.
-  registerSafely(() => registerResources({ schema, mcpServer, registry }));
+  registerSafely(() => registerResources({ schema, mcpServer, registry, contextValue }));
 }

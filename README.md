@@ -138,7 +138,11 @@ tools and resources derived from the same schema at `POST /mcp`:
 ```ts
 import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
-import { apolloMcpPlugin } from 'graphql-schema-to-mcp';
+import { apolloMcpPlugin, type ApolloMcpContextFactory } from 'graphql-schema-to-mcp';
+
+// Per-request context factory (feature 005): receives the raw IncomingMessage of each accepted
+// POST /mcp and returns whatever value should become that request's GraphQL context.
+const buildContext: ApolloMcpContextFactory = (req) => ({ token: req.headers['x-token'] });
 
 const server = new ApolloServer({
   schema,
@@ -146,6 +150,7 @@ const server = new ApolloServer({
     apolloMcpPlugin({
       port: 3001, // dedicated MCP listener (default: 3001)
       serverName: 'my-app', // name reported by the internal McpServer
+      context: buildContext, // optional — omit for pre-feature behavior
       // serverVersion: '1.2.3', // defaults to this package's version
     }),
   ],
@@ -168,7 +173,29 @@ Guarantees (normative contract in
 - **Known limitation**: hot reload of schema changes is not supported — restart the process to pick
   up schema edits (deliberately out of scope for this feature).
 
-A full runnable version lives in [`examples/apollo-server/`](examples/apollo-server/).
+### Per-request context (`context`, feature 005)
+
+The optional `context` option behaves like Express middleware's `context`: a per-request factory
+whose result becomes the GraphQL context for **all** tools and resources executed during that one
+HTTP request. Contract in
+[`specs/005-apollo-plugin-context/contracts/plugin-context.md`](specs/005-apollo-plugin-context/contracts/plugin-context.md):
+
+- **Computed once per request**: with `context` declared, the factory is invoked exactly once per
+  accepted `POST /mcp` (after route/method guards and JSON-body validation, before transport/McpServer
+  creation). Sync and async factories are both supported (the result is awaited). Omitting it keeps
+  the exact pre-feature behavior — no "ghost" context is invented.
+- **Isolated across requests**: concurrent requests never share or cross context values; each gets
+  its own computed value.
+- **Fail fast, no leakage**: a non-function `context` throws the canonical `SCHEMA_ERROR` envelope
+  (`field=context`) at factory-call time — before any port is opened. If the factory itself fails,
+  clients receive only a fixed-message `EXECUTION_ERROR` envelope; whatever the error carries (tokens
+  are the typical case) is never logged or exposed.
+
+The factory type is exported as `ApolloMcpContextFactory` so TypeScript consumers can type their
+context value precisely.
+
+A full runnable version lives in [`examples/apollo-server/`](examples/apollo-server/) — its client
+sends an `x-token` header and asserts the resolver echo (plus a no-header control connection).
 
 ### Runnable examples
 
@@ -179,7 +206,7 @@ The [`examples/`](examples/) directory contains three self-verifying stories —
 | --- | --- | --- |
 | [`quickstart-stdio/`](examples/quickstart-stdio/) | Minimal stdio server; tool discovery + calls (incl. SDL defaults) | `npm run example` |
 | [`express-http/`](examples/express-http/) | Stateless Streamable HTTP MCP server on Express | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
-| [`apollo-server/`](examples/apollo-server/) | Apollo Server v6 hosts GraphQL; the opt-in plugin exposes MCP tools/resources on a dedicated port with Apollo-owned lifecycle | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
+| [`apollo-server/`](examples/apollo-server/) | Apollo Server v6 hosts GraphQL; the opt-in plugin exposes MCP tools/resources on a dedicated port with Apollo-owned lifecycle and per-request `x-token` context echoed by a resolver | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
 
 They compile via `tsconfig.examples.json` (output in `dist-examples/`) and import the library
 directly from `src/`, so no packaging step is needed.
@@ -210,7 +237,7 @@ npm install
 | `npm run example:http:server` | Runs the Express HTTP MCP server (port 3000, override with `PORT`) |
 | `npm run example:http:client` | Runs the HTTP client that verifies the server           |
 | `npm run example:apollo` | Builds examples and runs Apollo Server v6 + the MCP plugin (GraphQL on 4000, MCP on 3001; override with `GRAPHQL_PORT`/`MCP_PORT`) |
-| `npm run example:apollo:client` | Runs the client that verifies discovery parity + a real call against the Apollo-hosted schema |
+| `npm run example:apollo:client` | Runs the client that verifies discovery parity, a real call and the per-request `x-token` context echo against the Apollo-hosted schema |
 
 ## Tests
 

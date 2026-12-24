@@ -33,6 +33,24 @@ The repository is fully configured and verified green (as of feature 004):
   flag breaks two existing suites (measured during feature 004). Real-Apollo integration proof lives in
   `examples/apollo-server/`, where plain Node runs `require(esm)` natively.
 
+## Request context on the Apollo plugin (feature 005) — additive surface
+
+- Optional `context?: ApolloMcpContextFactory` on `ApolloMcpPluginOptions` (plus its type export from
+  the barrel) is computed **once per accepted POST /mcp request** — after the route/method guards and
+  JSON-body validation, before transport/`McpServer` creation — in `src/apollo/listener.ts`, awaited
+  so sync and async factories behave identically. See `specs/005-apollo-plugin-context/`.
+- Threading is the ONLY delta to the feature-004 machinery: `contextValue?: unknown` rides along on
+  `SchemaToMcpOptions` → `RegisterOperationToolsOptions`/`RegisterResourcesOptions` → every existing
+  `graphql({…, contextValue})` call in `src/registration/{tools,resources}.ts`. No new mapping rules,
+  no new transports, and `src/` still never imports `@apollo/server` (the `optin.spec.ts` static guard
+  keeps passing unchanged — it is a quickstart exit criterion here too).
+- Error semantics: non-function `context` throws the canonical `SCHEMA_ERROR` (`field=context`) at
+  factory-call time; a failing factory surfaces to clients only as the fixed-message `EXECUTION_ERROR`
+  envelope ("falha ao computar o contexto da requisição MCP") — its contents are never logged or exposed.
+- Tests live in `src/apollo/context.spec.ts` (US1–US3 lifecycle, isolation under concurrency, leak pins)
+  and extend `src/apollo/options.spec.ts` (synchronous validation). `examples/apollo-server/` now
+  registers the plugin with an `x-token` factory whose echo the client asserts against real Apollo.
+
 ## Examples gotchas (`tsconfig.examples.json` / `dist-examples/`)
 
 - The examples tsconfig pins the bare specifier `graphql` via `paths` to

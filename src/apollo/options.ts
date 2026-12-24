@@ -14,6 +14,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { createStructuredError, formatStructuredError } from '../errors';
 
@@ -52,6 +53,17 @@ export const DEFAULT_MCP_PORT = 3001;
 /** Nome padrão reportado pelo McpServer interno (data-model § 1). */
 export const DEFAULT_SERVER_NAME = 'graphql-schema-to-mcp';
 
+/**
+ * Fábrica de contexto por requisição (005 — data-model.md § 1 `ApolloMcpContextFactory`,
+ * contracts/plugin-context.md "Superfície pública"). Recebe o objeto HTTP **bruto** recebido
+ * pelo listener no endpoint `/mcp` (decisão Q2=A / research D3 — o segundo parâmetro do Express
+ * não é repassado) e devolve um valor de contexto arbitrário, síncrono ou Promise (research D6).
+ * O retorno pode conter segredos (tokens): nunca é logado nem exposto ao cliente (research D5).
+ */
+export interface ApolloMcpContextFactory {
+  (request: IncomingMessage): unknown | Promise<unknown>;
+}
+
 /** Opções mínimas e todas opcionais da fábrica do plugin (contracts "Assinatura"). */
 export interface ApolloMcpPluginOptions {
   /** Porta do listener HTTP dedicado que serve /mcp (inteiro > 0 e ≤ 65535). Default: 3001. */
@@ -60,6 +72,13 @@ export interface ApolloMcpPluginOptions {
   serverName?: string;
   /** Versão reportada pelo McpServer interno (string não vazia). Default: versão do pacote. */
   serverVersion?: string;
+  /**
+   * Factory opcional de contexto por requisição (005 — data-model.md § 2, contracts G-C1..G-C7).
+   * Quando presente, é computada uma vez por requisição HTTP aceita em POST /mcp e o resultado
+   * vira o contexto GraphQL daquela troca. Omissão = recurso desligado (retrocompatibilidade,
+   * G-C3). Validação de tipo (não-função ⇒ SCHEMA_ERROR) acontece na US3/T010 deste plano.
+   */
+  context?: ApolloMcpContextFactory;
 }
 
 /** Options já resolvidas (defaults aplicados) — consumidas pelo listener/plugin. */
@@ -67,6 +86,8 @@ export interface ResolvedApolloMcpOptions {
   port: number;
   serverName: string;
   serverVersion: string;
+  /** Referência à factory validada ou `undefined` (005 — data-model.md § 3). Chamada exclusivamente no caminho de requisição. */
+  context: ApolloMcpContextFactory | undefined;
 }
 
 /** Cria o erro estruturado canônico para uma option inválida, apontando o campo. */
@@ -129,5 +150,16 @@ export function validateApolloMcpOptions(
     serverVersion = PACKAGE_VERSION;
   }
 
-  return Object.freeze({ port, serverName, serverVersion });
+  // 005 US3/T010 — data-model.md § 2 (restrição canônica) e contracts/plugin-context.md G-C4:
+  // `context` presente deve ser uma função; qualquer outro valor é rejeitado SÍNCRONAMENTE no
+  // envelope canônico apontando o campo (FR-004/SC-003), reutilizando `optionError` — nenhum
+  // code novo em ERROR_CODES (research D5). A referência validada viaja congelada para o
+  // listener; a factory só é invocada no caminho de requisição (data-model.md § 3).
+  if (raw.context !== undefined && typeof raw.context !== 'function') {
+    throw optionError('context', 'context deve ser uma função que devolve o contexto da requisição');
+  }
+
+  const context = raw.context;
+
+  return Object.freeze({ port, serverName, serverVersion, context });
 }

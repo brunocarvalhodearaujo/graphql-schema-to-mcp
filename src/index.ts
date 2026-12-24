@@ -24,3 +24,9 @@ export { apolloMcpPlugin } from './apollo/plugin';
 export type { ApolloServerPluginLike } from './apollo/plugin';
 export type { ApolloMcpPluginOptions } from './apollo/options';
 
+/**
+ * Feature 005 — contexto de requisição no apolloMcpPlugin (aditivo, G-C3): o tipo da factory
+ * `context` é exportado para que consumidores TypeScript tipem seu valor de contexto.
+ */
+export type { ApolloMcpContextFactory } from './apollo/options';
+
