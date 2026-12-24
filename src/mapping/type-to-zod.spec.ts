@@ -5,18 +5,17 @@
  * e union/interface em argumento (z.unknown() sem inventar validação estrutural).
  */
 
+import type { GraphQLArgument } from 'graphql'
 import {
-  buildSchema,
-  GraphQLEnumType,
-  GraphQLBoolean,
-  GraphQLInt,
-  GraphQLObjectType,
-  GraphQLSchema,
-  GraphQLString,
-} from 'graphql';
-import type { GraphQLArgument } from 'graphql';
-import { argumentToBinding } from '../type-to-zod';
-import type { ArgumentBinding } from '../type-to-zod';
+    buildSchema,
+    GraphQLBoolean,
+    GraphQLEnumType,
+    GraphQLInt,
+    GraphQLObjectType,
+    GraphQLSchema,
+    GraphQLString,
+} from 'graphql'
+import { argumentToBinding } from './type-to-zod'
 
 /** Extrai um argumento de campo por nome (helper determinístico). */
 function argOf(schema: GraphQLSchema, fieldName: string, argName: string): GraphQLArgument {

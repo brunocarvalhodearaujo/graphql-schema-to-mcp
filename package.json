@@ -12,7 +12,9 @@
     "test": "jest --runInBand --no-cache --forceExit --coverage",
     "build": "tsc",
     "build:example": "tsc -p tsconfig.examples.json",
-    "example": "npm run build:example && node dist-examples/examples/express-server.js"
+    "example": "npm run build:example && node dist-examples/examples/quickstart-stdio/client.js",
+    "example:http:server": "npm run build:example && node dist-examples/examples/express-http/server.js",
+    "example:http:client": "node dist-examples/examples/express-http/client.js"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",

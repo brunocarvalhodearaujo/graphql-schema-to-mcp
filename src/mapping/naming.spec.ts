@@ -5,9 +5,9 @@
  * Cobrem: kebab-case, ordenação alfabética explícita (nunca Object.keys) e sufixo ordinal -2/-3 em colisão.
  */
 
-import { buildSchema } from 'graphql';
-import type { GraphQLNamedType } from 'graphql';
-import { toKebabCase, resolveUniqueNames, sortedTypeNames, compareAlphabetically } from '../naming';
+import type { GraphQLNamedType } from 'graphql'
+import { buildSchema } from 'graphql'
+import { compareAlphabetically, resolveUniqueNames, sortedTypeNames, toKebabCase } from './naming'
 
 describe('toKebabCase (schema-mapping.md §2 regra 1)', () => {
   test('camelCase converte para kebab-case', () => {

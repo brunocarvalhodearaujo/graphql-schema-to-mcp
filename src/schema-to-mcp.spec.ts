@@ -9,17 +9,17 @@
  * o SDK gera a partir dos registros — é isso que o quickstart V1/V2 descreve como "esperado".
  */
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
-  buildSchema,
-  GraphQLInputObjectType,
-  GraphQLObjectType,
-  GraphQLSchema,
-  GraphQLString,
-} from 'graphql';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { schemaToMcp } from '../index';
+    buildSchema,
+    GraphQLInputObjectType,
+    GraphQLObjectType,
+    GraphQLSchema,
+    GraphQLString,
+} from 'graphql'
+import { schemaToMcp } from './index'
 
 /** Tool como chega ao cliente via listTools (forma observável do contrato público). */
 type ListedTool = {

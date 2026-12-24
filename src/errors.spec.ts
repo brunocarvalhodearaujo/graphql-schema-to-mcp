@@ -5,8 +5,8 @@
  * e as regras de segurança do §Regras de segurança (nada de stack/paths/secrets no output).
  */
 
-import { ERROR_CODES, createStructuredError, formatStructuredError } from '../errors';
-import type { StructuredErrorCode } from '../errors';
+import type { StructuredErrorCode } from './errors'
+import { ERROR_CODES, createStructuredError, formatStructuredError } from './errors'
 
 describe('StructuredError — envelope único (error-contract.md §Formato)', () => {
   test('exemplo exato do contrato com field no details', () => {

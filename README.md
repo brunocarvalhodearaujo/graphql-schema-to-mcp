@@ -1,123 +1,129 @@
 # graphql-to-mcp
 
-Bridge que expõe schemas GraphQL como ferramentas (tools) e recursos (resources) para
-clientes do [Model Context Protocol](https://modelcontextprotocol.io/). A ideia é que cada
-tool MCP seja derivada de forma determinística de tipos, queries ou mutations do schema
-GraphQL, com entrada validada por JSON Schema.
+Bridge that exposes GraphQL schemas as tools and resources for
+[Model Context Protocol](https://modelcontextprotocol.io/) clients. The idea is that each MCP
+tool is derived deterministically from GraphQL schema types, queries, or mutations, with inputs
+validated by JSON Schema.
 
-> **Status**: projeto em estágio inicial. Há apenas a dependência `graphql` instalada; não há
-> implementação ainda — `src/index.ts` contém somente o header de licença e um `export {}`, e
-> nenhum SDK de MCP foi adicionado até agora. O repositório já tem o toolchain (TypeScript +
-> Jest) e o fluxo de desenvolvimento orientado por spec configurados.
+> **Status**: early-stage project. Only the `graphql` dependency is installed; there is no
+> implementation yet — `src/index.ts` contains only the license header and an `export {}`, and
+> no MCP SDK has been added so far. The repository already has the toolchain (TypeScript + Jest)
+> and the spec-driven development flow configured.
 
 ## Stack
 
-- **Runtime**: Node.js, módulo CommonJS (`"type": "commonjs"` em `package.json`).
-  Não há campo `engines`; a dependência atual (`graphql@^17.1.0`) exige Node `^22 || ^24 || >=26`.
-- **Linguagem**: TypeScript (o arquivo de configuração do compilador ainda não existe — ver
-  [Primeiros passos](#primeiros-passos)).
-- **Dependências**: `graphql` (runtime); Jest + ts-jest + TypeScript (dev).
-- **Testes**: Jest com `ts-jest`.
+- **Runtime**: Node.js, CommonJS modules (`"type": "commonjs"` in `package.json`).
+  There is no `engines` field; the current dependency (`graphql@^17.1.0`) requires
+  Node `^22 || ^24 || >=26`.
+- **Language**: TypeScript (the compiler configuration file does not exist yet — see
+  [Getting started](#getting-started)).
+- **Dependencies**: `graphql` (runtime); Jest + ts-jest + TypeScript (dev).
+- **Tests**: Jest with `ts-jest`.
 
-## Primeiros passos
+## Getting started
 
 ```bash
 npm install
 ```
 
-Os scripts disponíveis são apenas dois:
+Only two scripts are available:
 
-| Script    | O que faz                                              |
-| --------- | ------------------------------------------------------ |
-| `npm run build`  | Executa `tsc` (emite em `dist/`, conforme `package.json`) |
-| `npm test`       | `jest --runInBand --no-cache --forceExit --coverage`     |
+| Script         | What it does                                              |
+| -------------- | --------------------------------------------------------- |
+| `npm run build`  | Runs `tsc` (emits to `dist/`, per `package.json`)          |
+| `npm test`       | `jest --runInBand --no-cache --forceExit --coverage`      |
 
-### ⚠️ Antes de rodar build ou testes
+### ⚠️ Before running build or tests
 
-O repositório **não possui um `tsconfig.json`** nesta fase. Na prática isso significa:
+The repository has **no `tsconfig.json`** at this stage. In practice, that means:
 
-- `npm run build` não compila nada — o `tsc` apenas imprime a ajuda/imprime a versão;
-- `npm test` falha na compilação dos arquivos de teste com erros como
-  `TS2593: Cannot find name 'describe'`, mesmo com `@types/jest` instalado.
+- `npm run build` does not compile anything — `tsc` only prints help / the version;
+- `npm test` fails to compile the test files with errors like
+  `TS2593: Cannot find name 'describe'`, even though `@types/jest` is installed.
 
-Portanto, ao começar a implementar, crie um `tsconfig.json` (com `"outDir": "dist"`,
-`"rootDir": "src"` e `"types": ["jest", "node"]`) antes de tentar compilar ou testar.
+Therefore, when you start implementing, create a `tsconfig.json` (with `"outDir": "dist"`,
+`"rootDir": "src"` and `"types": ["jest", "node"]`) before trying to compile or test.
 
-## Testes
+## Tests
 
-A configuração do Jest vive dentro de `package.json` (não há arquivo `jest.config.*`). Dois
-detalhes que economizam tempo:
+The Jest configuration lives inside `package.json` (there is no `jest.config.*` file). Two
+details that save time:
 
-- **Onde colocar os testes**: a regex de descoberta é `(test|src|__test__)/.*\.(spec|test)\.(js|ts)$`.
-  Um diretório `tests/` na raiz **não** é capturado; use `src/`, `test/` ou `__test__/`.
-- **Cobertura mínima de 95%** em statements, branches, functions e lines (`coverageThreshold.global`).
-  Cobertura parcial reprova a suíte.
+- **Where to put tests**: the discovery regex is `(test|src|__test__)/.*\.(spec|test)\.(js|ts)$`.
+  A top-level `tests/` directory is **not** picked up; use `src/`, `test/`, or `__test__/`.
+- **Minimum 95% coverage** on statements, branches, functions, and lines (`coverageThreshold.global`).
+  Partial coverage fails the whole suite.
 
-Outras características do setup:
+Other setup characteristics:
 
-- `resetMocks: true` e `clearMocks: true` são globais — reconfigure mocks dentro de cada teste;
+- `resetMocks: true` and `clearMocks: true` are global — reconfigure mocks inside each test;
 - `testTimeout: 30000`;
-- o reporter `jest-junit` gera `junit.xml` (já ignorado pelo git), assim como `coverage/`.
+- the `jest-junit` reporter generates `junit.xml` (already gitignored), as does `coverage/`.
 
-## Desenvolvimento orientado por spec (Spec Kit)
+## Spec-driven development (Spec Kit)
 
-O projeto usa [Spec Kit](https://github.com/github/spec-kit) com integração para OpenCode e um
-preset de templates em português. O fluxo completo (`specify → plan → tasks → implement`) tem
-gates de revisão manual entre as etapas:
+The project uses [Spec Kit](https://github.com/github/spec-kit) with OpenCode integration and a
+Portuguese template preset. The full flow (`specify → plan → tasks → implement`) has manual
+review gates between stages:
 
-| Etapa       | Comando              | Saída principal                          |
-| ---------- | -------------------- | ---------------------------------------- |
-| Especificar | `/speckit.specify`   | `specs/NNN-<slug>/spec.md`                |
-| Clarificar  | `/speckit.clarify`   | atualiza a especificação                  |
-| Planejar    | `/speckit.plan`      | `plan.md`, `research.md`, `data-model.md`, `quickstart.md` |
-| Gerenciar tarefas | `/speckit.tasks` | `specs/NNN-<slug>/tasks.md`              |
-| Analisar consistência | `/speckit.analyze` | relatório não destrutivo entre artefatos |
-| Implementar | `/speckit.implement` | código, seguindo o `tasks.md`            |
+| Stage               | Command             | Main output                                          |
+| ------------------- | ------------------- | ---------------------------------------------------- |
+| Specify             | `/speckit.specify`  | `specs/NNN-<slug>/spec.md`                            |
+| Clarify             | `/speckit.clarify`  | updates the specification                             |
+| Plan                | `/speckit.plan`     | `plan.md`, `research.md`, `data-model.md`, `quickstart.md` |
+| Manage tasks        | `/speckit.tasks`    | `specs/NNN-<slug>/tasks.md`                            |
+| Analyze consistency | `/speckit.analyze`  | non-destructive report across artifacts               |
+| Implement           | `/speckit.implement`| code, following `tasks.md`                             |
 
-As definições dos comandos ficam em `.opencode/commands/` e os scripts de apoio em
-`.specify/scripts/bash/`. Os templates ativos são a versão pt-BR do preset local
-(`.specify/presets/speckit-ptbr/templates/`), que substitui os padrões em inglês;
-`.specify/templates/` guarda os templates originais do Spec Kit. A numeração de features é
-**sequencial** — cada novo recurso vira `specs/NNN-<slug>/`.
+The command definitions live in `.opencode/commands/` and the support scripts in
+`.specify/scripts/bash/`. The active templates are the pt-BR version of the local preset
+(`.specify/presets/speckit-ptbr/templates/`), which overrides the English defaults;
+`.specify/templates/` holds the original Spec Kit templates. Feature numbering is
+**sequential** — every new feature becomes `specs/NNN-<slug>/`.
 
-## Princípios do projeto
+## Project principles
 
-A fonte normativa é a constituição em [`.specify/memory/constitution.md`](.specify/memory/constitution.md),
-que prevalece sobre outras convenções em caso de conflito. Resumo dos quatro princípios:
+The normative source is the constitution at [`.specify/memory/constitution.md`](.specify/memory/constitution.md),
+which takes precedence over other conventions in case of conflict. Summary of the four principles:
 
-1. **Schema GraphQL como fonte de verdade** — toda tool, resource e tipo MCP deve ser derivado
-   e rastreável ao schema, com mapeamento documentado e determinístico.
-2. **Conformidade com o protocolo MCP** — entradas validadas por JSON Schema derivado dos tipos
-   GraphQL; erros estruturados, sem vazar stack traces ou credenciais ao cliente.
-3. **TDD obrigatório (non-negotiable)** — ciclo vermelho → verde → refatorar em toda implementação,
-   incluindo testes de contrato para as tools derivadas do schema.
-4. **Simplicidade e dependências mínimas (YAGNI)** — nenhuma capacidade além do propósito central
-   do bridge sem justificativa documentada; toda dependência externa deve ter papel claro no fluxo principal.
+1. **GraphQL schema as single source of truth** — every MCP tool, resource, and type must be
+   derived from and traceable to the schema, with a documented and deterministic mapping.
+2. **MCP protocol compliance** — inputs validated by JSON Schema derived from GraphQL types;
+   structured errors without leaking stack traces or credentials to the client.
+3. **Mandatory TDD (non-negotiable)** — red → green → refactor cycle in every implementation,
+   including contract tests for schema-derived tools.
+4. **Simplicity and minimal dependencies (YAGNI)** — no capability beyond the bridge's core
+   purpose without documented justification; every external dependency must have a clear role
+   in the main flow.
 
-Restrições adicionais relevantes: segredos (tokens GraphQL, API keys) só por variáveis de
-ambiente ou config local fora do versionamento, e nomes de tools/resources publicados são
-estáveis — renomeá-los é tratado como mudança incompatível (MAJOR).
+Additional relevant constraints: secrets (GraphQL tokens, API keys) only via environment
+variables or local config outside version control, and published tool/resource names are stable
+— renaming them is treated as an incompatible change (MAJOR).
 
-## Idioma
+## Language
 
-- **Português (pt-BR)**: artefatos narrativos (constitution, spec, plan, tasks) e comentários no código-fonte.
-- **Inglês**: identificadores de código (variáveis, classes, funções, endpoints) e IDs técnicos
-  como `FR-001`, `SC-001`, `T001`, `[P]`, `[US1]`.
+- **English**: these documents, code comments, and narrative artifacts going forward.
+- Identifiers in code (variables, classes, functions, endpoints) and technical IDs
+  such as `FR-001`, `SC-001`, `T001`, `[P]`, `[US1]` stay in English / standard format.
 
-Formatação padrão do editor (ver [`.editorconfig`](.editorconfig)): 2 espaços, fim de linha
-`LF`, sem espaço em branco à direita e newline no final do arquivo.
+Note: previously, narrative artifacts (constitution, spec, plan, tasks) and code comments were
+written in Brazilian Portuguese; that rule is now superseded by this document set being in
+English. Technical IDs remain in their original form regardless.
 
-## Licença
+Standard editor formatting (see [`.editorconfig`](.editorconfig)): 2 spaces, `LF` line endings,
+no trailing whitespace, newline at end of file.
 
-O campo `license` em `package.json` indica **ISC**. O arquivo `LICENSE` referenciado no header
-de `src/index.ts` ainda não existe no repositório.
+## License
 
-## Contribuindo
+The `license` field in `package.json` indicates **ISC**. The `LICENSE` file referenced in the
+header of `src/index.ts` does not exist yet in the repository.
 
-Todo trabalho novo entra pelo fluxo do Spec Kit, com TDD e gates de revisão descritos acima.
-Consulte [`.specify/memory/constitution.md`](.specify/memory/constitution.md) para as regras de
-emenda da constituição (MAJOR/MINOR/PATCH).
+## Contributing
 
-## Autor
+All new work enters through the Spec Kit flow, with TDD and the review gates described above.
+See [`.specify/memory/constitution.md`](.specify/memory/constitution.md) for the constitution
+amendment rules (MAJOR/MINOR/PATCH).
+
+## Author
 
 Bruno Carvalho de Araujo — <brunocarvalhoderaraujo@gmail.com>

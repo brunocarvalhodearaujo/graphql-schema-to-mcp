@@ -1,74 +1,74 @@
 # AGENTS.md — graphql-to-mcp
 
-Bridge GraphQL → MCP. Node.js CommonJS (`"type": "commonjs"`), TypeScript, Jest.
-Repositório em estágio inicial: a única dependência de runtime é `graphql` (sem SDK de MCP);
-`src/index.ts` contém apenas o header de licença e um `export {}`.
+GraphQL → MCP bridge. Node.js CommonJS (`"type": "commonjs"`), TypeScript, Jest.
+Early-stage repository: the only runtime dependency is `graphql` (no MCP SDK);
+`src/index.ts` contains only the license header and an `export {}`.
 
-## Estado atual do toolchain (leia antes de confiar nos scripts)
+## Current toolchain state (read this before trusting the scripts)
 
-O repositório ainda não tem `tsconfig.json`. Consequências verificadas:
+The repository does not have a `tsconfig.json` yet. Verified consequences:
 
-- `npm run build` (`tsc`) imprime a ajuda/imprime versão e **falha com exit 1** — não compila nada.
-- `npm test` **falha na compilação** dos testes: sem tsconfig, o ts-jest emite
-  `TS2593: Cannot find name 'describe' / 'expect'`, mesmo com `@types/jest` instalado.
-- Antes de escrever ou validar código, crie um `tsconfig.json` com `"types": ["jest", "node"]`
-  (e `esModuleInterop`/`strict`); com isso o ts-jest compila e os testes passam.
+- `npm run build` (`tsc`) prints help / version and **fails with exit 1** — it compiles nothing.
+- `npm test` **fails to compile** the tests: without a tsconfig, ts-jest emits
+  `TS2593: Cannot find name 'describe' / 'expect'`, even though `@types/jest` is installed.
+- Before writing or validating code, create a `tsconfig.json` with `"types": ["jest", "node"]`
+  (and `esModuleInterop`/`strict`); that makes ts-jest compile and the tests pass.
 
-Não assuma que build, typecheck ou suíte estão verdes: hoje nenhum dos três roda.
+Do not assume that build, typecheck, or the test suite are green: today none of the three run.
 
-## Comandos
+## Commands
 
-- Testes: `npm test` (= `jest --runInBand --no-cache --forceExit --coverage`).
-  - Teste único: `npx jest src/<arquivo>.test.ts` ou `npx jest -t "<nome>"`.
-  - Sem tsconfig criado, rode `npx tsc --noEmit` apenas depois de existir configuração.
-- **Não existe script de lint** e não há ESLint/Prettier configurados no repo — não invente
-  comandos de formatação além do que o `.editorconfig` dita (2 espaços, LF, newline final).
+- Tests: `npm test` (= `jest --runInBand --no-cache --forceExit --coverage`).
+  - Single test: `npx jest src/<file>.test.ts` or `npx jest -t "<name>"`.
+  - Without a tsconfig in place, run `npx tsc --noEmit` only after configuration exists.
+- **There is no lint script** and ESLint/Prettier are not configured in the repo — do not invent
+  formatting commands beyond what `.editorconfig` dictates (2 spaces, LF, final newline).
 
-## Pegadinhas do Jest (config vive dentro de `package.json`, sem arquivo jest.config.*)
+## Jest gotchas (config lives inside `package.json`, no jest.config.* file)
 
-- **Descoberta de testes**: `testRegex: (test|src|__test__)/.*\.(spec|test)\.(js|ts)$`.
-  Um diretório de topo chamado `tests/` **não é capturado** — os testes devem ficar em
-  `src/`, `test/` ou `__test__/`. Colocar em `tests/` faz o Jest rodar zero testes e sair com
-  código 1 ("No tests found"), sem mensagem de erro sobre a pasta.
-- **Threshold de cobertura**: `coverageThreshold.global` exige **95%** em statements,
-  branches, functions e lines. Cobertura parcial falha a suíte inteira — escreva testes que
-  cubram os módulos novos desde o início (o que já é exigido pela constituição).
-- `resetMocks: true` + `clearMocks: true` são globais: mocks não persistem entre testes,
-  reconfigure dentro de cada `test`.
-- Reporters incluem `jest-junit` (gera `junit.xml`) e cobertura em lcov/cobertura — artefatos
-  já estão no `.gitignore`; não commite.
+- **Test discovery**: `testRegex: (test|src|__test__)/.*\.(spec|test)\.(js|ts)$`.
+  A top-level directory named `tests/` is **not picked up** — tests must live in
+  `src/`, `test/`, or `__test__/`. Placing them in `tests/` makes Jest run zero tests and exit
+  with code 1 ("No tests found"), with no error message about the folder.
+- **Coverage threshold**: `coverageThreshold.global` requires **95%** on statements,
+  branches, functions, and lines. Partial coverage fails the entire suite — write tests that
+  cover new modules from the start (which is already required by the constitution).
+- `resetMocks: true` + `clearMocks: true` are global: mocks do not persist between tests,
+  reconfigure inside each `test`.
+- Reporters include `jest-junit` (generates `junit.xml`) and coverage in lcov/coverage — artifacts
+  are already in `.gitignore`; do not commit them.
 
-## Spec Kit (desenvolvimento orientado por spec)
+## Spec Kit (spec-driven development)
 
-O projeto foi inicializado com Spec Kit (`speckit_version` 1.4.5, integração `opencode`,
-preset pt-BR `speckit-ptbr` ativo). Isso muda o fluxo de trabalho padrão:
+The project was initialized with Spec Kit (`speckit_version` 1.4.5, integration `opencode`,
+pt-BR preset `speckit-ptbr` active). This changes the standard workflow:
 
-- A constituição em `.specify/memory/constitution.md` **prevalece sobre qualquer outra
-  prática em caso de conflito** — leia-a antes de implementar algo não trivial.
-- Recursos novos entram via comandos `/speckit.*` (ex.: `speckit.specify`, `speckit.plan`,
-  `speckit.tasks`, `speckit.implement`). As definições estão em `.opencode/commands/`; os
-  scripts de apoio ficam em `.specify/scripts/bash/` (sh, não bash-only).
-- A numeração de features é **sequencial**: cada recurso vira `specs/NNN-<slug>/`. Não crie
-  diretórios de feature à mão com outro esquema.
-- `.specify/.gitignore` já exclui estado local da máquina (ex.: `feature.json`) — não force o
-  commit desses arquivos.
+- The constitution at `.specify/memory/constitution.md` **prevails over any other practice in
+  case of conflict** — read it before implementing anything non-trivial.
+- New features enter via `/speckit.*` commands (e.g.: `speckit.specify`, `speckit.plan`,
+  `speckit.tasks`, `speckit.implement`). Definitions live in `.opencode/commands/`; support
+  scripts are in `.specify/scripts/bash/` (sh, not bash-only).
+- Feature numbering is **sequential**: each feature becomes `specs/NNN-<slug>/`. Do not create
+  feature directories by hand with another scheme.
+- `.specify/.gitignore` already excludes machine-local state (e.g.: `feature.json`) — do not
+  force-commit those files.
 
-## Restrições de domínio (da constituição, verifique antes de codar)
+## Domain constraints (from the constitution, verify before coding)
 
-- **TDD é obrigatório e non-negotiable**: teste primeiro (vermelho), implementação mínima,
-  depois refatorar mantendo verde. Vale para feature nova, correção e alteração de lógica existente.
-- Toda tool/resource MCP deve ser derivado e rastreável ao schema GraphQL (tipos/queries/mutations);
-  mapeamento schema→MCP deve ser documentado e determinístico.
-- Entradas de cada tool devem ser validadas por JSON Schema derivado dos tipos GraphQL; erros
-  estruturados, sem vazar stack trace ou credenciais ao cliente.
-- Segredos (tokens GraphQL, API keys) só via variáveis de ambiente/config local fora do git —
-  nunca commitados nem impressos em log.
-- Nomes de tools/resources publicados são estáveis: renomear é mudança incompatível (MAJOR).
-- YAGNI: nenhuma dependência externa sem papel claro no fluxo principal e escopo mínimo.
+- **TDD is mandatory and non-negotiable**: test first (red), minimal implementation,
+  then refactor keeping green. Applies to new features, bug fixes, and changes to existing logic.
+- Every MCP tool/resource must be derived from and traceable to the GraphQL schema (types/queries/mutations);
+  the schema→MCP mapping must be documented and deterministic.
+- Inputs of each tool must be validated by JSON Schema derived from GraphQL types; structured
+  errors without leaking stack traces or credentials to the client.
+- Secrets (GraphQL tokens, API keys) only via environment variables/local config outside git —
+  never committed nor logged.
+- Published tool/resource names are stable: renaming is an incompatible change (MAJOR).
+- YAGNI: no external dependency without a clear role in the main flow and minimal scope.
 
-## Idioma
+## Language
 
-- Artefatos narrativos (constitution, spec, plan, tasks, este arquivo) em **português brasileiro**.
-- Comentários no código-fonte em **pt-BR**.
-- Identificadores (variáveis, classes, funções, endpoints) e IDs técnicos (`FR-001`, `T001`,
-  `MUST`) permanecem em **inglês** / formato padrão.
+- Narrative artifacts (constitution, spec, plan, tasks) and code comments: **English**
+  (this file was previously pt-BR; from here on, English takes over — see README.md).
+- Identifiers (variables, classes, functions, endpoints) and technical IDs (`FR-001`, `T001`,
+  `MUST`) remain in **English** / standard format.
