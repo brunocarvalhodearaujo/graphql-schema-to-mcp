@@ -46,7 +46,7 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ### Testes first (vermelho)
 
-- [X] T004 [P] Escrever testes com falha do envelope de erro estruturado em `src/__tests__/errors.test.ts`, cobrindo: formato `[graphql-to-mcp] <CODE>: <mensagem> | field=<campo>` e as regras de segurança (proibido stack/paths/secrets no output). Citar `data-model.md` `StructuredError.code` (enum fechado INVALID_INPUT/SCHEMA_ERROR/EXECUTION_ERROR/REGISTRATION_CONFLICT), `.message`, `.details` e `contracts/error-contract.md`
+- [X] T004 [P] Escrever testes com falha do envelope de erro estruturado em `src/__tests__/errors.test.ts`, cobrindo: formato `[graphql-schema-to-mcp] <CODE>: <mensagem> | field=<campo>` e as regras de segurança (proibido stack/paths/secrets no output). Citar `data-model.md` `StructuredError.code` (enum fechado INVALID_INPUT/SCHEMA_ERROR/EXECUTION_ERROR/REGISTRATION_CONFLICT), `.message`, `.details` e `contracts/error-contract.md`
 - [X] T005 [P] Escrever testes com falha das regras de nome em `src/mapping/__tests__/naming.test.ts`: kebab-case, ordenação alfabética determinística (nunca `Object.keys`), sufixo ordinal `-2`/`-3` em colisão. Citar `data-model.md` `TypeDescriptor.graphQLName` e `OperationEntry.toolName`
 - [X] T006 [P] Escrever testes com falha do mapeamento GraphQL→zod em `src/mapping/__tests__/type-to-zod.test.ts`: escalares (§3), enums, listas aninhadas, elementos nullable, `.nullable()`, argumentos obrigatórios vs `.optional()`, defaults via `.default(...)`, union/interface em argumento → `z.unknown()` + description dos concretos. Citar `data-model.md` `ArgumentBinding.zodField`, `.isRequired`, `.defaultValue`, `.graphQLName`, `.description` e `TypeDescriptor.kind`/`.description`
 
@@ -103,7 +103,7 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ## Phase 5: User Story 3 - Erros claros sem vazamento de internals (Priority: P3)
 
-**Goal**: validação antes da execução e erros estruturados `[graphql-to-mcp] <CODE>: …` sem stack trace/segredos ao cliente.
+**Goal**: validação antes da execução e erros estruturados `[graphql-schema-to-mcp] <CODE>: …` sem stack trace/segredos ao cliente.
 
 **Independent Test**: quickstart V3 + V6 — argumento obrigatório ausente falha com `INVALID_INPUT` antes de qualquer GraphQL; resolver lançando string sensível retorna `EXECUTION_ERROR` que **não** contiene o valor da string (spec US3, FR-008).
 

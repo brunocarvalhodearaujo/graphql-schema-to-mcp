@@ -10,14 +10,14 @@
  * Executar via `npm run example:stdio` (o client da história sobe este servidor).
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { schemaToMcp } from '../../src';
-import { buildDemoSchema } from '../shared/demo-schema';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { schemaToMcp } from '../../src'
+import { buildDemoSchema } from '../shared/demo-schema'
 
 async function main(): Promise<void> {
   const schema = buildDemoSchema();
-  const mcpServer = new McpServer({ name: 'graphql-to-mcp-quickstart', version: '1.0.0' });
+  const mcpServer = new McpServer({ name: 'graphql-schema-to-mcp-quickstart', version: '1.0.0' });
 
   // A única linha "de negócio": tudo o que o schema expõe vira tools MCP no servidor.
   schemaToMcp({ schema, mcpServer });

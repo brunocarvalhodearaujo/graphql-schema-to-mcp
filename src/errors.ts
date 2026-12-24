@@ -51,12 +51,12 @@ function oneLine(text: string): string {
 }
 
 /**
- * Formata para o envelope canônico `[graphql-to-mcp] <CODE>: <mensagem> | field=<campo>`.
+ * Formata para o envelope canônico `[graphql-schema-to-mcp] <CODE>: <mensagem> | field=<campo>`.
  * Regra de segurança: somente `details.field` (quando string) é exposto do objeto details.
  */
 export function formatStructuredError(err: StructuredError): string {
   assertErrorCode(err.code);
-  const base = `[graphql-to-mcp] ${err.code}: ${oneLine(err.message)}`;
+  const base = `[graphql-schema-to-mcp] ${err.code}: ${oneLine(err.message)}`;
   const field = err.details?.field;
   if (typeof field === 'string' && field.length > 0) {
     return `${base} | field=${oneLine(field)}`;

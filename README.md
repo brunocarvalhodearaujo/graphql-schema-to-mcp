@@ -1,4 +1,4 @@
-# graphql-to-mcp
+# graphql-schema-to-mcp
 
 Bridge that exposes GraphQL schemas as tools for
 [Model Context Protocol](https://modelcontextprotocol.io/) clients. The idea is that each MCP
@@ -16,7 +16,7 @@ The public API has a single entry point: `schemaToMcp()`. Pass it your `GraphQLS
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { graphql } from 'graphql';
-import { schemaToMcp } from 'graphql-to-mcp';
+import { schemaToMcp } from 'graphql-schema-to-mcp';
 
 const schema = graphql`... or buildSchema(...) ...`; // your GraphQL schema, with resolvers
 
@@ -79,7 +79,7 @@ example a stateless Streamable HTTP endpoint:
 import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { schemaToMcp } from 'graphql-to-mcp';
+import { schemaToMcp } from 'graphql-schema-to-mcp';
 
 const schema = /* your GraphQL schema */;
 const app = express();
@@ -125,7 +125,7 @@ directly from `src/`, so no packaging step is needed.
 - **Runtime**: Node.js, CommonJS modules (`"type": "commonjs"` in `package.json`).
   There is no `engines` field; the current dependencies require Node `^22 || ^24 || >=26`.
 - **Language**: TypeScript, compiled to `dist/` (see [Getting started](#getting-started)).
-- **Dependencies** (`graphql-to-mcp` itself): `graphql`, `@modelcontextprotocol/sdk`, `zod`.
+- **Dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/sdk`, `zod`.
 - **Dev dependencies**: Jest + ts-jest + TypeScript; `express` is used by the HTTP example only.
 
 ## Getting started

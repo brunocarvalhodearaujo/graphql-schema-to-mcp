@@ -9,15 +9,15 @@ Define o formato único de erro visível ao cliente MCP (FR-008, US3) e as regra
 Erros propagados via tools retornam `CallToolResult` com `isError: true` e um único texto estruturado em uma linha legível:
 
 ```text
-[graphql-to-mcp] <CODE>: <mensagem segura> | field=<nome do campo, se aplicável>
+[graphql-schema-to-mcp] <CODE>: <mensagem segura> | field=<nome do campo, se aplicável>
 ```
 
 Exemplos:
 
 ```text
-[graphql-to-mcp] INVALID_INPUT: argumento "id" é obrigatório e não pode ser nulo | field=id
-[graphql-to-mcp] EXECUTION_ERROR: execução da operação GraphQL falhou (não foi possível resolver o recurso)
-[graphql-to-mcp] SCHEMA_ERROR: schema GraphQL inválido recebido na configuração do servidor
+[graphql-schema-to-mcp] INVALID_INPUT: argumento "id" é obrigatório e não pode ser nulo | field=id
+[graphql-schema-to-mcp] EXECUTION_ERROR: execução da operação GraphQL falhou (não foi possível resolver o recurso)
+[graphql-schema-to-mcp] SCHEMA_ERROR: schema GraphQL inválido recebido na configuração do servidor
 ```
 
 Para resources, erros de leitura seguem o mesmo envelope (`ReadResourceResult.isError` quando o SDK suportar; fallback documentado: conteúdo de erro com o mesmo texto padronizado).

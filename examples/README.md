@@ -1,4 +1,4 @@
-# Examples — graphql-to-mcp
+# Examples — graphql-schema-to-mcp
 
 Uma **história** por diretório. Cada par `server.ts` + `client.ts` é executável e
 auto-verificável: o `server.ts` é o que você faria deploy; o `client.ts` é o que um host

@@ -53,7 +53,7 @@ Guia de cenários validáveis ponta a ponta que provam que a feature funciona. D
 ### V6 — Erros sem vazamento (FR-008 / US3)
 
 1. Schema com resolver que lança erro contendo string de teste marcada como sensível; tool derivada do campo correspondente é invocada.
-2. **Esperado**: resposta `isError: true` no envelope `[graphql-to-mcp] EXECUTION_ERROR: …`; a string sensível **não** aparece ao cliente (testável por assertion direta no contrato de erros).
+2. **Esperado**: resposta `isError: true` no envelope `[graphql-schema-to-mcp] EXECUTION_ERROR: …`; a string sensível **não** aparece ao cliente (testável por assertion direta no contrato de erros).
 
 ### V7 — Edge cases do spec
 

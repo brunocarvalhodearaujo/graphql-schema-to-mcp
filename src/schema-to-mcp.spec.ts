@@ -30,7 +30,7 @@ type ListedTool = {
 
 /** Conecta um McpServer já alimentado por schemaToMcp a um Client in-memory. */
 async function connectAfterRegister(schema: GraphQLSchema): Promise<{ client: Client }> {
-  const mcpServer = new McpServer({ name: 'graphql-to-mcp-test', version: '0.0.1' });
+  const mcpServer = new McpServer({ name: 'graphql-schema-to-mcp-test', version: '0.0.1' });
   schemaToMcp({ schema, mcpServer });
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   await mcpServer.connect(serverTransport);
@@ -183,18 +183,18 @@ describe('schemaToMcp — US1 registro automático (quickstart V1/V2)', () => {
 
   test('entrada inválida vira erro SCHEMA_ERROR com mensagem segura (contrato error-contract)', () => {
     // options ausente/campos obrigatórios faltando — uso programático incorreto no servidor.
-    expect(() => schemaToMcp({} as never)).toThrow(/\[graphql-to-mcp\] SCHEMA_ERROR:/);
+    expect(() => schemaToMcp({} as never)).toThrow(/\[graphql-schema-to-mcp\] SCHEMA_ERROR:/);
     // options não é objeto (guarda primário do orquestrador — public-api.md pré-condições).
-    expect(() => schemaToMcp(null as never)).toThrow(/\[graphql-to-mcp\] SCHEMA_ERROR:/);
-    expect(() => schemaToMcp('opcoes' as never)).toThrow(/\[graphql-to-mcp\] SCHEMA_ERROR:/);
+    expect(() => schemaToMcp(null as never)).toThrow(/\[graphql-schema-to-mcp\] SCHEMA_ERROR:/);
+    expect(() => schemaToMcp('opcoes' as never)).toThrow(/\[graphql-schema-to-mcp\] SCHEMA_ERROR:/);
     const mcpServer = new McpServer({ name: 'x', version: '0.0.1' });
     // schema não é GraphQLSchema.
     expect(() => schemaToMcp({ schema: 42 as never, mcpServer })).toThrow(
-      /\[graphql-to-mcp\] SCHEMA_ERROR:/
+      /\[graphql-schema-to-mcp\] SCHEMA_ERROR:/
     );
     // mcpServer não é McpServer.
     expect(() => schemaToMcp({ schema: buildSchema('type Query { ping: String }'), mcpServer: {} as never })).toThrow(
-      /\[graphql-to-mcp\] SCHEMA_ERROR:/
+      /\[graphql-schema-to-mcp\] SCHEMA_ERROR:/
     );
   });
 

@@ -2,7 +2,7 @@
 
 **Recurso**: `001-schema-to-mcp` | **Data**: 2026-12-24
 
-Contrato da superfície pública exportada pelo pacote `graphql-to-mcp`. Este documento é a especificação normativa do que consumidores externos podem esperar; implementação e testes de contrato derivam dele.
+Contrato da superfície pública exportada pelo pacote `graphql-schema-to-mcp`. Este documento é a especificação normativa do que consumidores externos podem esperar; implementação e testes de contrato derivam dele.
 
 ## Superfície exportada
 
@@ -52,7 +52,7 @@ Formato único definido em [error-contract.md](./error-contract.md). Resumo: fal
 ```ts
 import { buildSchema } from 'graphql'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { schemaToMcp } from 'graphql-to-mcp'
+import { schemaToMcp } from 'graphql-schema-to-mcp'
 
 const mcpServer = new McpServer({ name: 'demo', version: '1.0.0' })
 schemaToMcp({ schema: buildSchema('type Query { ping: String }'), mcpServer })

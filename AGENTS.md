@@ -1,4 +1,4 @@
-# AGENTS.md — graphql-to-mcp
+# AGENTS.md — graphql-schema-to-mcp
 
 GraphQL → MCP bridge. Node.js CommonJS (`"type": "commonjs"`), TypeScript, Jest.
 Early-stage repository: the only runtime dependency is `graphql` (no MCP SDK);

@@ -1,7 +1,7 @@
 /**
  * Testes do contrato de erros estruturados (T004).
  * Fonte de verdade: contracts/error-contract.md + data-model.md §6 (StructuredError).
- * Cobrem o formato único `[graphql-to-mcp] <CODE>: <mensagem> | field=<campo>`
+ * Cobrem o formato único `[graphql-schema-to-mcp] <CODE>: <mensagem> | field=<campo>`
  * e as regras de segurança do §Regras de segurança (nada de stack/paths/secrets no output).
  */
 
@@ -16,7 +16,7 @@ describe('StructuredError — envelope único (error-contract.md §Formato)', ()
       { field: 'id' }
     );
     expect(formatStructuredError(err)).toBe(
-      '[graphql-to-mcp] INVALID_INPUT: argumento "id" é obrigatório e não pode ser nulo | field=id'
+      '[graphql-schema-to-mcp] INVALID_INPUT: argumento "id" é obrigatório e não pode ser nulo | field=id'
     );
   });
 
@@ -26,7 +26,7 @@ describe('StructuredError — envelope único (error-contract.md §Formato)', ()
       'execução da operação GraphQL falhou (não foi possível resolver o recurso)'
     );
     expect(formatStructuredError(err)).toBe(
-      '[graphql-to-mcp] EXECUTION_ERROR: execução da operação GraphQL falhou (não foi possível resolver o recurso)'
+      '[graphql-schema-to-mcp] EXECUTION_ERROR: execução da operação GraphQL falhou (não foi possível resolver o recurso)'
     );
   });
 
@@ -36,14 +36,14 @@ describe('StructuredError — envelope único (error-contract.md §Formato)', ()
       'schema GraphQL inválido recebido na configuração do servidor'
     );
     expect(formatStructuredError(err)).toBe(
-      '[graphql-to-mcp] SCHEMA_ERROR: schema GraphQL inválido recebido na configuração do servidor'
+      '[graphql-schema-to-mcp] SCHEMA_ERROR: schema GraphQL inválido recebido na configuração do servidor'
     );
   });
 
   test('todos os codes do enum fechado formatam com o prefixo canônico', () => {
     for (const code of ERROR_CODES) {
       const out = formatStructuredError(createStructuredError(code, 'mensagem qualquer'));
-      expect(out.startsWith(`[graphql-to-mcp] ${code}: `)).toBe(true);
+      expect(out.startsWith(`[graphql-schema-to-mcp] ${code}: `)).toBe(true);
     }
   });
 
@@ -71,7 +71,7 @@ describe('Regras de segurança (error-contract.md §Regras de segurança)', () =
     // Mensagem deliberadamente contaminada com stack-like; o envelope deve colapsar quebras de linha.
     const err = createStructuredError(
       'EXECUTION_ERROR',
-      'falha interna\n    at run (/Users/bruno/Developer/graphql-to-mcp/src/x.ts:12:3)\nTypeError: boom'
+      'falha interna\n    at run (/Users/bruno/Developer/graphql-schema-to-mcp/src/x.ts:12:3)\nTypeError: boom'
     );
     const out = formatStructuredError(err);
     expect(out.split('\n')).toHaveLength(1);
@@ -92,7 +92,7 @@ describe('Regras de segurança (error-contract.md §Regras de segurança)', () =
 
   test('mensagem segura não adiciona internals próprios (sem prefixos extras além do envelope)', () => {
     const out = formatStructuredError(createStructuredError('SCHEMA_ERROR', 'schema vazio'));
-    expect(out.startsWith('[graphql-to-mcp] SCHEMA_ERROR: ')).toBe(true); // começa no marcador canônico, sem whitespace
-    expect(out).toContain('[graphql-to-mcp] SCHEMA_ERROR: schema vazio');
+    expect(out.startsWith('[graphql-schema-to-mcp] SCHEMA_ERROR: ')).toBe(true); // começa no marcador canônico, sem whitespace
+    expect(out).toContain('[graphql-schema-to-mcp] SCHEMA_ERROR: schema vazio');
   });
 });

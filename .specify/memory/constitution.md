@@ -22,7 +22,7 @@
      esses arquivos é uma intenção não-governamental diferida — ver Next Actions.
 -->
 
-# graphql-to-mcp Constitution
+# graphql-schema-to-mcp Constitution
 
 ## Core Principles
 

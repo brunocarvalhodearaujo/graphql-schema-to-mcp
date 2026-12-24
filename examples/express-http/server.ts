@@ -10,12 +10,12 @@
  * Executar: `npm run example:http:server` (porta padrão 3000; ajuste com PORT).
  */
 
-import express from 'express';
-import type { Request, Response } from 'express';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { schemaToMcp } from '../../src';
-import { buildDemoSchema } from '../shared/demo-schema';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import type { Request, Response } from 'express'
+import express from 'express'
+import { schemaToMcp } from '../../src'
+import { buildDemoSchema } from '../shared/demo-schema'
 
 const PORT = Number(process.env.PORT ?? 3000);
 
@@ -26,7 +26,7 @@ const schema = buildDemoSchema();
 
 /** Cria um servidor MCP novo para atender UM request (transportes nunca são reaproveitados). */
 function createMcpServer(): McpServer {
-  const mcpServer = new McpServer({ name: 'graphql-to-mcp-express-http', version: '1.0.0' });
+  const mcpServer = new McpServer({ name: 'graphql-schema-to-mcp-express-http', version: '1.0.0' });
   schemaToMcp({ schema, mcpServer });
   return mcpServer;
 }

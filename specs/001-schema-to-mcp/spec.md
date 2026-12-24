@@ -6,7 +6,7 @@
 
 **Status**: Rascunho
 
-**Entrada**: Descrição do usuário: "Desenvolver uma biblioteca TypeScript chamada `graphql-to-mcp` que converte automaticamente um schema GraphQL em recursos/tools de um servidor MCP (Model Context Protocol), registrando dinamicamente tipos e operações via API oficial do MCP SDK, sem declaração manual. Função principal `schemaToMcp({ schema, mcpServer })`, compatível com transporte streamable HTTP stateless, inspirada no mapeamento type→JSON Schema do pacote `graphql-2-json-schema`."
+**Entrada**: Descrição do usuário: "Desenvolver uma biblioteca TypeScript chamada `graphql-schema-to-mcp` que converte automaticamente um schema GraphQL em recursos/tools de um servidor MCP (Model Context Protocol), registrando dinamicamente tipos e operações via API oficial do MCP SDK, sem declaração manual. Função principal `schemaToMcp({ schema, mcpServer })`, compatível com transporte streamable HTTP stateless, inspirada no mapeamento type→JSON Schema do pacote `graphql-2-json-schema`."
 
 ## Cenários de Usuário & Testes *(obrigatório)*
 
