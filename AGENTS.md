@@ -1,26 +1,25 @@
 # AGENTS.md — graphql-schema-to-mcp
 
 GraphQL → MCP bridge. Node.js CommonJS (`"type": "commonjs"`), TypeScript, Jest.
-Early-stage repository: the only runtime dependency is `graphql` (no MCP SDK);
-`src/index.ts` contains only the license header and an `export {}`.
+The MCP implementation is the official `@modelcontextprotocol` 2.x family: `@modelcontextprotocol/server`
+and `@modelcontextprotocol/client` are direct dependencies; the legacy single-package MCP SDK
+(v1.x) was removed by feature 002. The normative v1→v2 import mapping for this family is
+documented in `specs/002-mcp-sdk-v2-migration/contracts/import-mapping.md`.
 
-## Current toolchain state (read this before trusting the scripts)
+## Current toolchain state
 
-The repository does not have a `tsconfig.json` yet. Verified consequences:
+The repository is fully configured and verified green (as of feature 002):
 
-- `npm run build` (`tsc`) prints help / version and **fails with exit 1** — it compiles nothing.
-- `npm test` **fails to compile** the tests: without a tsconfig, ts-jest emits
-  `TS2593: Cannot find name 'describe' / 'expect'`, even though `@types/jest` is installed.
-- Before writing or validating code, create a `tsconfig.json` with `"types": ["jest", "node"]`
-  (and `esModuleInterop`/`strict`); that makes ts-jest compile and the tests pass.
-
-Do not assume that build, typecheck, or the test suite are green: today none of the three run.
+- `tsconfig.json` exists (`target` ES2022, `module` commonjs, `strict`, `"types": ["jest", "node"]`;
+  `rootDir: ./src` → `outDir: ./dist`). `tsconfig.examples.json` extends it for the examples tree.
+- `npm run build`, `npm test` (coverage threshold ≥95% enforced globally) and `npm run build:example`
+  all pass on the current dependency set.
 
 ## Commands
 
 - Tests: `npm test` (= `jest --runInBand --no-cache --forceExit --coverage`).
-  - Single test: `npx jest src/<file>.test.ts` or `npx jest -t "<name>"`.
-  - Without a tsconfig in place, run `npx tsc --noEmit` only after configuration exists.
+  - Single test: `npx jest src/<file>.spec.ts` or `npx jest -t "<name>"`.
+  - Typecheck without emit: `npx tsc --noEmit` (main tree) / `npx tsc -p tsconfig.examples.json --noEmit` (examples).
 - **There is no lint script** and ESLint/Prettier are not configured in the repo — do not invent
   formatting commands beyond what `.editorconfig` dictates (2 spaces, LF, final newline).
 

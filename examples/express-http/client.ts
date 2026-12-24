@@ -10,9 +10,8 @@
  *   npm run example:http:client -- --url http://127.0.0.1:3000/mcp
  */
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 
 /** Falha a história com mensagem clara (sai com código ≠ 0). */
 function check(condition: boolean, message: string): void {

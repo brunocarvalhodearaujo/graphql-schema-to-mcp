@@ -12,10 +12,9 @@
  * of the contract overrides the Rule 2 permission. The deviation is documented in the T020 code.
  */
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { buildSchema, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { schemaToMcp } from './index';
 
