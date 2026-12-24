@@ -4,6 +4,10 @@
 
 Read this document in other languages: [🇺🇸 English](README.md) | [🇧🇷 Português (pt-BR)](README.pt-br.md)
 
+[![npm version](https://badge.fury.io/js/graphql-schema-to-mcp.svg)](http://badge.fury.io/js/graphql-schema-to-mcp)
+[![License](https://img.shields.io/npm/l/graphql-schema-to-mcp.svg)](https://www.npmjs.com/package/graphql-schema-to-mcp) 
+[![npm](https://img.shields.io/npm/dt/graphql-schema-to-mcp.svg)](https://www.npmjs.com/package/graphql-schema-to-mcp)
+
 Bridge that exposes GraphQL schemas as tools for
 [Model Context Protocol](https://modelcontextprotocol.io/) clients. The idea is that each MCP
 tool is derived deterministically from the Query/Mutation fields of a GraphQL schema, with
