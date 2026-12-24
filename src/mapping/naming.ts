@@ -42,11 +42,20 @@ export function resolveUniqueNames(names: readonly string[]): string[] {
 }
 
 /**
+ * Comparador alfabético determinístico para nomes GraphQL (tipos, args e membros de
+ * union/interface). Nomes são únicos por construção do GraphQL (typeMap/args indexados por
+ * nome), logo o caso de igualdade nunca ocorre — não há ramo de empate a existir/cobrir.
+ */
+export function compareAlphabetically(a: string, b: string): number {
+  return a < b ? -1 : 1;
+}
+
+/**
  * Nomes dos tipos registráveis em ordem alfabética explícita — nunca depende da ordem de
  * `Object.keys` (§2 regra 2). Tipos internos (`__schema`, `__type`) são excluídos (§1).
  */
 export function sortedTypeNames(typeMap: Record<string, GraphQLNamedType>): string[] {
   return Object.keys(typeMap)
     .filter((name) => name !== '__schema' && name !== '__type')
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    .sort(compareAlphabetically);
 }

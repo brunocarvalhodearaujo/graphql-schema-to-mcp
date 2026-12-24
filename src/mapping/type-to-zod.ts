@@ -24,7 +24,7 @@ import {
   getNullableType,
   valueFromAST,
 } from 'graphql';
-import type { ConstValueNode, GraphQLArgument, GraphQLInputType } from 'graphql';
+import type { GraphQLArgument, GraphQLInputType } from 'graphql';
 import { z } from 'zod';
 import type { ZodType } from 'zod';
 
@@ -55,20 +55,20 @@ function abstractMembersText(schema: GraphQLSchema, abstractType: GraphQLUnionTy
   return `${abstractType.name} = ${members.join(' | ')}`;
 }
 
-/** Default literal da SDL: caminho canônico é `astNode.defaultValue` (data-model §3). */
-function defaultLiteralOf(value: InputValueSource): ConstValueNode | undefined {
+/**
+ * Default JS de um valor de entrada (argumento/field), ou `undefined` quando ausente.
+ * Formas reais do graphql-js v17 (verificadas no código-fonte da lib):
+ * - SDL (`buildSchema`/`extendSchema`): o wrapper `{ literal }` vem sempre acompanhado do
+ *   `astNode` — o caminho canônico é a AST, convertido via valueFromAST (data-model §3).
+ * - Construção programática tipada: `default` na forma `GraphQLDefaultInput = { value }`.
+ * O acesso por propriedade (em vez do operador `in`) degrada graciosamente para formas fora
+ * do contrato injetadas por consumidores JS sem tipos — `'literal' in <primitivo>` lançava
+ * TypeError e esse caminho nunca é exercido pelos contratos tipados da lib.
+ */
+function defaultJSValueOf(value: InputValueSource, schema: GraphQLSchema): unknown {
   const fromAst = value.astNode?.defaultValue;
-  if (fromAst) return fromAst;
-  // Fallback para schemas construídos programaticamente (graphql-js ≥17 expõe `default` público).
-  const runtimeDefault = value.default;
-  return runtimeDefault && 'literal' in runtimeDefault ? runtimeDefault.literal : undefined;
-}
-
-/** Default programático sem literal AST (fora do fluxo buildSchema/extendSchema — raro). */
-function defaultRuntimeOf(value: InputValueSource): { hasRuntimeDefault: boolean; value: unknown } {
-  const d = value.default;
-  if (!d || ('literal' in d && d.literal !== undefined)) return { hasRuntimeDefault: false, value: undefined };
-  return { hasRuntimeDefault: 'value' in d, value: 'value' in d ? d.value : undefined };
+  if (fromAst) return valueFromAST(fromAst, getNullableType(value.type) as GraphQLInputType);
+  return (value.default as { value?: unknown } | undefined)?.value;
 }
 
 /** Schema zod base de um escalar/enum (§3 e §4 linha enum). */
@@ -151,14 +151,10 @@ function valueToZod(value: InputValueSource, schema: GraphQLSchema): ZodType {
 
   if (required) return zodField; // Non-null: nunca opcional (defaults em non-null são inválidos na SDL).
 
-  const literal = defaultLiteralOf(value);
-  if (literal !== undefined) {
-    // Default da SDL → .default(valor convertido); ausente vira o default no parse.
-    return zodField.default(valueFromAST(literal, getNullableType(value.type) as GraphQLInputType));
-  }
-  const runtime = defaultRuntimeOf(value);
-  if (runtime.hasRuntimeDefault) {
-    return zodField.default(runtime.value);
+  const defaultValue = defaultJSValueOf(value, schema);
+  if (defaultValue !== undefined) {
+    // Default presente (AST canônico ou programático) → .default(valor); ausente vira o default no parse.
+    return zodField.default(defaultValue);
   }
 
   // Omitível: opcional + aceita null explícito (tipo nullable no GraphQL).
@@ -173,15 +169,8 @@ function valueToZod(value: InputValueSource, schema: GraphQLSchema): ZodType {
 export function argumentToBinding(value: InputValueSource, schema: GraphQLSchema): ArgumentBinding {
   const isRequired = value.type instanceof GraphQLNonNull;
 
-  // defaultValue: valor JS convertido do default da SDL (undefined quando ausente).
-  let defaultValue: unknown;
-  const literal = defaultLiteralOf(value);
-  if (literal !== undefined) {
-    defaultValue = valueFromAST(literal, getNullableType(value.type) as GraphQLInputType);
-  } else {
-    const runtime = defaultRuntimeOf(value);
-    if (runtime.hasRuntimeDefault) defaultValue = runtime.value;
-  }
+  // defaultValue: valor JS do default (AST canônico ou programático; undefined quando ausente).
+  const defaultValue = defaultJSValueOf(value, schema);
 
   // description: preserva a SDL; para union/interface sintetiza os concretos possíveis (§4).
   let description = value.description ?? undefined;

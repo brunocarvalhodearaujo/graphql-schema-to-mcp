@@ -5,8 +5,16 @@
  * e union/interface em argumento (z.unknown() sem inventar validação estrutural).
  */
 
-import { buildSchema } from 'graphql';
-import type { GraphQLArgument, GraphQLSchema } from 'graphql';
+import {
+  buildSchema,
+  GraphQLEnumType,
+  GraphQLBoolean,
+  GraphQLInt,
+  GraphQLObjectType,
+  GraphQLSchema,
+  GraphQLString,
+} from 'graphql';
+import type { GraphQLArgument } from 'graphql';
 import { argumentToBinding } from '../type-to-zod';
 import type { ArgumentBinding } from '../type-to-zod';
 
@@ -55,6 +63,13 @@ describe('Escalars (§3 do contrato de mapeamento)', () => {
     const b = argumentToBinding(argOf(schema, 'item', 'id'), schema);
     expect(b.zodField.safeParse('42').success).toBe(true);
     expect(b.zodField.safeParse(42).success).toBe(false);
+  });
+
+  test('scalar customizado sem mapeamento → z.unknown(): aceita qualquer valor (ramo default)', () => {
+    const schema = buildSchema(`scalar Date type Query { event(at: Date!): String }`);
+    const b = argumentToBinding(argOf(schema, 'event', 'at'), schema);
+    expect(b.zodField.safeParse('2026-01-01').success).toBe(true);
+    expect(b.zodField.safeParse(42).success).toBe(true); // conservador: nada é rejeitado
   });
 });
 
@@ -199,5 +214,79 @@ describe('ArgumentBinding — metadados preservados (data-model §3)', () => {
     const schema = buildSchema(`type Query { go(target: String): String }`);
     const b = argumentToBinding(argOf(schema, 'go', 'target'), schema);
     expect(b.description).toBeUndefined();
+  });
+});
+
+describe('Casos de borda — esquemas programáticos e guardas defensivos', () => {
+  test('default programático tipado (GraphQLDefaultInput { value }) é detectado e aplica-se no parse ausente', () => {
+    // Esquemas construídos via API não têm AST: o default vive em value.default na forma
+    // GraphQLDefaultInput = { value } (contrato de tipos do graphql-js v17).
+    const Query = new GraphQLObjectType({
+      name: 'Query',
+      fields: { greet: { type: GraphQLString, args: { times: { type: GraphQLInt, default: { value: 3 } } } } },
+    });
+    const schema = new GraphQLSchema({ query: Query });
+
+    const b = argumentToBinding(argOf(schema, 'greet', 'times'), schema);
+    expect(b.defaultValue).toBe(3);
+    expect(b.isRequired).toBe(false);
+    const parsed = b.zodField.safeParse(undefined);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).toBe(3);
+  });
+
+  test('default programático falso/zero ({ value: 0 } / { value: false }) é preservado', () => {
+    // Truthiness sobre o wrapper descartaria 0/false: defaults legítimos que a SDL também aceita.
+    const Query = new GraphQLObjectType({
+      name: 'Query',
+      fields: {
+        t: {
+          type: GraphQLString,
+          args: {
+            count: { type: GraphQLInt, default: { value: 0 } },
+            flag: { type: GraphQLBoolean, default: { value: false } },
+          },
+        },
+      },
+    });
+    const schema = new GraphQLSchema({ query: Query });
+
+    const count = argumentToBinding(argOf(schema, 't', 'count'), schema);
+    expect(count.defaultValue).toBe(0);
+    expect(count.zodField.safeParse(undefined)).toMatchObject({ success: true, data: 0 });
+
+    const flag = argumentToBinding(argOf(schema, 't', 'flag'), schema);
+    expect(flag.defaultValue).toBe(false);
+    expect(flag.zodField.safeParse(undefined)).toMatchObject({ success: true, data: false });
+  });
+
+  test('enum programático vazio → z.never(): rejeita qualquer valor com clareza', () => {
+    // A SDL proíbe enums vazios; via API é construível. O mapeamento degrada para z.never().
+    const Status = new GraphQLEnumType({ name: 'Status', values: {} });
+    const Query = new GraphQLObjectType({
+      name: 'Query',
+      fields: { set: { type: GraphQLString, args: { s: { type: Status } } } },
+    });
+    const schema = new GraphQLSchema({ query: Query });
+
+    const b = argumentToBinding(argOf(schema, 'set', 's'), schema);
+    expect(b.zodField.safeParse('ANY').success).toBe(false); // z.never() rejeita tudo
+    expect(b.zodField.safeParse(undefined).success).toBe(true); // argumento nullable aceita ausência
+  });
+
+  test('input object obrigatório (Filters!) não recebe .nullable(): null e ausência são rejeitados', () => {
+    const schema = buildSchema(
+      `enum Color { RED } input Filters { color: Color = RED } type Query { apply(f: Filters!): String }`
+    );
+    const b = argumentToBinding(argOf(schema, 'apply', 'f'), schema);
+    expect(b.isRequired).toBe(true);
+
+    expect(b.zodField.safeParse(null).success).toBe(false); // NonNull: sem .nullable()
+    expect(b.zodField.safeParse(undefined).success).toBe(false);
+
+    // Objeto vazio passa porque `color` tem default interno.
+    const empty = b.zodField.safeParse({});
+    expect(empty.success).toBe(true);
+    if (empty.success) expect((empty.data as Record<string, unknown>).color).toBe('RED');
   });
 });

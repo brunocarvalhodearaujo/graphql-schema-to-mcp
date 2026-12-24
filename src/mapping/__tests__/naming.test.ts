@@ -7,7 +7,7 @@
 
 import { buildSchema } from 'graphql';
 import type { GraphQLNamedType } from 'graphql';
-import { toKebabCase, resolveUniqueNames, sortedTypeNames } from '../naming';
+import { toKebabCase, resolveUniqueNames, sortedTypeNames, compareAlphabetically } from '../naming';
 
 describe('toKebabCase (schema-mapping.md §2 regra 1)', () => {
   test('camelCase converte para kebab-case', () => {
@@ -86,5 +86,26 @@ describe('sortedTypeNames (ordenação alfabética explícita — nunca Object.k
     expect(first).not.toContain('__schema');
     expect(first).not.toContain('__type');
     expect(first.indexOf('Query')).toBeLessThan(first.indexOf('Zeta')); // alfabética
+  });
+});
+
+describe('compareAlphabetically (ordenação de nomes reutilizada por tools.ts)', () => {
+  test('retorna -1/1 conforme a ordem alfabética; igualdade não ocorre (nomes são únicos no GraphQL)', () => {
+    expect(compareAlphabetically('alpha', 'beta')).toBe(-1);
+    expect(compareAlphabetically('beta', 'alpha')).toBe(1);
+    // Sem ramo de empate: o comparador é total e determinístico — em caso de nome duplicado
+    // (impossível por construção do GraphQL) degrada para 1 sem lançar nem depender de ordem.
+    expect(compareAlphabetically('same', 'same')).toBe(1);
+  });
+
+  test('é consistente com a ordenação usada por sortedTypeNames', () => {
+    const names = ['Zeta', 'Apple', 'Mango'];
+    expect([...names].sort(compareAlphabetically)).toEqual(
+      sortedTypeNames({
+        Zeta: { name: 'Zeta' },
+        Apple: { name: 'Apple' },
+        Mango: { name: 'Mango' },
+      } as unknown as Record<string, GraphQLNamedType>)
+    );
   });
 });

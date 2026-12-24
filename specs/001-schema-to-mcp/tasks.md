@@ -52,9 +52,9 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ### Implementação (verde, refatorar depois)
 
-- [ ] T007 Implementar `src/errors.ts` com factory/formatador do envelope único — campos conforme `data-model.md` `StructuredError.code`, `.message`, `.details` — e código a fazer T004 passar; nenhum stack trace/path/valor de env sensível pode escapar (contrato error-contract.md §Regras de segurança)
-- [ ] T008 Implementar `src/mapping/naming.ts` (normalização kebab-case + sufixo ordinal determinístico em colisão + ordenação alfabética do typeMap) a fazer T005 passar (regra: `contracts/schema-mapping.md` §2)
-- [ ] T009 Implementar `src/mapping/type-to-zod.ts` — conversão recursa de `GraphQLInputValue.type`/tipos para zod v4 shapes que materializam `data-model.md` `ArgumentBinding.zodField`, `.isRequired`, `.defaultValue` e `.graphQLName` conforme `contracts/schema-mapping.md` §3–§4, a fazer T006 passar
+- [X] T007 Implementar `src/errors.ts` com factory/formatador do envelope único — campos conforme `data-model.md` `StructuredError.code`, `.message`, `.details` — e código a fazer T004 passar; nenhum stack trace/path/valor de env sensível pode escapar (contrato error-contract.md §Regras de segurança)
+- [X] T008 Implementar `src/mapping/naming.ts` (normalização kebab-case + sufixo ordinal determinístico em colisão + ordenação alfabética do typeMap) a fazer T005 passar (regra: `contracts/schema-mapping.md` §2)
+- [X] T009 Implementar `src/mapping/type-to-zod.ts` — conversão recursa de `GraphQLInputValue.type`/tipos para zod v4 shapes que materializam `data-model.md` `ArgumentBinding.zodField`, `.isRequired`, `.defaultValue` e `.graphQLName` conforme `contracts/schema-mapping.md` §3–§4, a fazer T006 passar
 
 **Checkpoint**: fundação pronta (erros + naming + type→zod testados) — histórias podem começar; US1 em seguida.
 
@@ -68,14 +68,14 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ### Tests for User Story 1 (TDD — primeiro falhar) ⚠️
 
-- [ ] T010 [US1] Escrever teste com falha do registro automático em `src/__tests__/schema-to-mcp.test.ts` (cenários quickstart V1/V2): uma tool por campo não-interno de Query e Mutation; descriptions da SDL preservadas; argumento opcional com default (`isCompleted: Boolean = false`) chega como zod `.default(false)` inspecionável. Citar `data-model.md` `MappingRegistry.entries`, `.byGraphQLOpName`, `OperationEntry.description` e `SchemaSource` (entrada não mutada)
+- [X] T010 [US1] Escrever teste com falha do registro automático em `src/__tests__/schema-to-mcp.test.ts` (cenários quickstart V1/V2): uma tool por campo não-interno de Query e Mutation; descriptions da SDL preservadas; argumento opcional com default (`isCompleted: Boolean = false`) chega como zod `.default(false)` inspecionável. Citar `data-model.md` `MappingRegistry.entries`, `.byGraphQLOpName`, `OperationEntry.description` e `SchemaSource` (entrada não mutada)
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] Implementar `src/registration/tools.ts`: para cada campo não-interno de Query/Mutation, registrar via `registerTool(name, { title?, description? }, callback)` do SDK v1.32.3 (métodos legados `tool()` estão deprecados — research D2) com shape zod de `type-to-zod`, execução local `graphql(schema, doc, rootValue)` com aliases de seleção estáveis derivados dos nomes zod e resultado `content[]` como `JSON.stringify(data ?? errors)`; documentar no código a origem `{ graphQLTypeName, fieldName }` de cada registro (rastreabilidade Princípio I). Citar `data-model.md` `OperationEntry.operationKind`, `.toolName`, `.argsShape` e `ArgumentBinding.graphQLName`/`.description`
-- [ ] T012 [US1] Implementar orquestrador `src/schema-to-mcp.ts`: validar entradas (`options`, instância de schema/servidor → erro `SCHEMA_ERROR`), percorrer typeMap em ordem alfabética determinística, delegar campos de operação a `tools.ts` e construir o `MappingRegistry`. Citar `data-model.md` `SchemaSource`, `TypeDescriptor.kind`/`.description`/`.graphQLName`, `MappingRegistry.entries`/`.byGraphQLOpName` e pré-condições de `contracts/public-api.md`; não mutar o schema recebido (data-model Regra 2)
-- [ ] T013 [P] [US1] Conectar superfície pública em `src/index.ts`: exportar `schemaToMcp` e tipos `SchemaToMcpOptions`/registro exatamente conforme assinatura de `contracts/public-api.md` (retorno void, campos obrigatórios apenas)
-- [ ] T014 [US1] Executar suíte US1 verde (`npx jest src/__tests__/schema-to-mcp.test.ts`) e validar manualmente quickstart V1/V2; refatorar mantendo os testes verdes (ciclo vermelho-verde-refatorar — Princípio III)
+- [X] T011 [US1] Implementar `src/registration/tools.ts`: para cada campo não-interno de Query/Mutation, registrar via `registerTool(name, { title?, description? }, callback)` do SDK v1.32.3 (métodos legados `tool()` estão deprecados — research D2) com shape zod de `type-to-zod`, execução local `graphql(schema, doc, rootValue)` com aliases de seleção estáveis derivados dos nomes zod e resultado `content[]` como `JSON.stringify(data ?? errors)`; documentar no código a origem `{ graphQLTypeName, fieldName }` de cada registro (rastreabilidade Princípio I). Citar `data-model.md` `OperationEntry.operationKind`, `.toolName`, `.argsShape` e `ArgumentBinding.graphQLName`/`.description`
+- [X] T012 [US1] Implementar orquestrador `src/schema-to-mcp.ts`: validar entradas (`options`, instância de schema/servidor → erro `SCHEMA_ERROR`), percorrer typeMap em ordem alfabética determinística, delegar campos de operação a `tools.ts` e construir o `MappingRegistry`. Citar `data-model.md` `SchemaSource`, `TypeDescriptor.kind`/`.description`/`.graphQLName`, `MappingRegistry.entries`/`.byGraphQLOpName` e pré-condições de `contracts/public-api.md`; não mutar o schema recebido (data-model Regra 2)
+- [X] T013 [P] [US1] Conectar superfície pública em `src/index.ts`: exportar `schemaToMcp` e tipos `SchemaToMcpOptions`/registro exatamente conforme assinatura de `contracts/public-api.md` (retorno void, campos obrigatórios apenas)
+- [X] T014 [US1] Executar suíte US1 verde (`npx jest src/__tests__/schema-to-mcp.test.ts`) e validar manualmente quickstart V1/V2; refatorar mantendo os testes verdes (ciclo vermelho-verde-refatorar — Princípio III)
 
 **Checkpoint**: MVP funcional — schema GraphQL vira servidor MCP com zero declaração manual.
 
