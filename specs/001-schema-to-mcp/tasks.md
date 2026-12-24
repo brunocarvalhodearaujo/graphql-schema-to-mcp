@@ -89,13 +89,13 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ### Tests for User Story 2 (TDD — primeiro falhar) ⚠️
 
-- [ ] T015 [P] [US2] Escrever testes com falha de resources em `src/__tests__/resources.test.ts`: resource estático por tipo objeto; template criado só quando heurística determinística do §6 do contrato de mapeamento se cumpre (`id: ID!` + query por id); `{ list: undefined }` sem enumerável; enums/unions/interfaces entram no catálogo com valores concretos/implementações; colisão de nomes resolve com sufixo ordinal. Citar `data-model.md` `OperationEntry.resourceTemplateUri`, `TypeDescriptor.implementsInterfaces`/`.kind`/`.description` e regra 4 do data-model (colisão nunca silenciosa)
+- [X] T015 [P] [US2] Escrever testes com falha de resources em `src/__tests__/resources.test.ts`: resource estático por tipo objeto; template criado só quando heurística determinística do §6 do contrato de mapeamento se cumpre (`id: ID!` + query por id); `{ list: undefined }` sem enumerável; enums/unions/interfaces entram no catálogo com valores concretos/implementações; colisão de nomes resolve com sufixo ordinal. Citar `data-model.md` `OperationEntry.resourceTemplateUri`, `TypeDescriptor.implementsInterfaces`/`.kind`/`.description` e regra 4 do data-model (colisão nunca silenciosa)
 
 ### Implementation for User Story 2
 
-- [ ] T016 [P] [US2] Implementar `src/mapping/descriptors.ts`: geração do JSON de estrutura por tipo (overview), entradas catalográficas para enums (valores + descriptions na medida possível — nota de contrato §4) e unions/interfaces via `getPossibleTypes`/`getImplementations` (`contracts/schema-mapping.md` §7)
-- [ ] T017 [US2] Implementar `src/registration/resources.ts`: `registerResource` para URI estática `graphql://types/<tipo>` e `ResourceTemplate('graphql://<collection>/{id}', { list })` com callback de leitura que executa a query por id localmente, resource não encontrado → envelope `EXECUTION_ERROR` seguro; integrar em `src/schema-to-mcp.ts` mantendo determinismo alfabético e o MappingRegistry atualizado (`data-model.md` `OperationEntry.resourceTemplateUri`; heurística §6 do contrato)
-- [ ] T018 [US2] Executar suíte completa verde e validar quickstart V4 + edge cases de colisão (spec Casos de Borda); refatorar mantendo verde
+- [X] T016 [P] [US2] Implementar `src/mapping/descriptors.ts`: geração do JSON de estrutura por tipo (overview), entradas catalográficas para enums (valores + descriptions na medida possível — nota de contrato §4) e unions/interfaces via `getPossibleTypes`/`getImplementations` (`contracts/schema-mapping.md` §7)
+- [X] T017 [US2] Implementar `src/registration/resources.ts`: `registerResource` para URI estática `graphql://types/<tipo>` e `ResourceTemplate('graphql://<collection>/{id}', { list })` com callback de leitura que executa a query por id localmente, resource não encontrado → envelope `EXECUTION_ERROR` seguro; integrar em `src/schema-to-mcp.ts` mantendo determinismo alfabético e o MappingRegistry atualizado (`data-model.md` `OperationEntry.resourceTemplateUri`; heurística §6 do contrato)
+- [X] T018 [US2] Executar suíte completa verde e validar quickstart V4 + edge cases de colisão (spec Casos de Borda); refatorar mantendo verde
 
 **Checkpoint**: US1 e US2 funcionam independently; catálogo de tipos navegável via MCP.
 

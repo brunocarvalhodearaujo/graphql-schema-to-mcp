@@ -52,10 +52,12 @@ export function compareAlphabetically(a: string, b: string): number {
 
 /**
  * Nomes dos tipos registráveis em ordem alfabética explícita — nunca depende da ordem de
- * `Object.keys` (§2 regra 2). Tipos internos (`__schema`, `__type`) são excluídos (§1).
+ * `Object.keys` (§2 regra 2). Tipos internos do GraphQL (`__schema`, `__type` e demais meta-tipos
+ * de introspecção: `__Type`, `__Field`, `__Directive`, …) são excluídos (§1 "tipos/internais —
+ * nunca registrados", equivalente a `ignoreInternals: true`).
  */
 export function sortedTypeNames(typeMap: Record<string, GraphQLNamedType>): string[] {
   return Object.keys(typeMap)
-    .filter((name) => name !== '__schema' && name !== '__type')
+    .filter((name) => !name.startsWith('__'))
     .sort(compareAlphabetically);
 }

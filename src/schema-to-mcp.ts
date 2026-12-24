@@ -14,6 +14,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; // valor: i
 import { createStructuredError, formatStructuredError } from './errors';
 import { resolveUniqueNames, sortedTypeNames } from './mapping/naming';
 import { createMappingRegistry, type MappingRegistry } from './registration/registry';
+import { registerResources } from './registration/resources';
 import { registerOperationTools, type OperationToolTarget } from './registration/tools';
 
 export interface SchemaToMcpOptions {
@@ -29,10 +30,10 @@ function schemaError(message: string): Error {
 }
 
 /**
- * Registra automaticamente no McpServer os tools derivados dos campos de Query/Mutation do
- * schema (US1). Operação determinística; o schema recebido não é mutado. Recursos/templates
- * (US2) e endurecimento de erros (US3) serão integrados a este mesmo ponto, mantendo o
- * contrato público estável (contracts/public-api.md).
+ * Registers automatically on the McpServer the artifacts derived from the GraphQL schema:
+ * operation fields as tools (US1) and type-derived resources/templates (US2). Deterministic
+ * operation; the received schema is not mutated. Error hardening (US3) integrates at this same
+ * point, keeping the public contract stable (contracts/public-api.md).
  */
 export function schemaToMcp(options: SchemaToMcpOptions): void {
   if (options === null || typeof options !== 'object') {
@@ -82,4 +83,8 @@ export function schemaToMcp(options: SchemaToMcpOptions): void {
   });
 
   registerOperationTools({ schema, mcpServer, registry, targets });
+
+  // US2: static resources per catalogable type + §6 templates for id-identifiable object
+  // types. Same deterministic visitation (alphabetical) and the same MappingRegistry.
+  registerResources({ schema, mcpServer, registry });
 }
