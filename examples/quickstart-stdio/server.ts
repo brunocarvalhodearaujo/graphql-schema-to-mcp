@@ -7,7 +7,7 @@
  * (ex.: `createTodo` → `create-todo`) e entrada validada por JSON Schema derivado dos
  * tipos GraphQL. Nenhuma declaração manual de tools é necessária.
  *
- * Executar via `npm run example:stdio` (o client da história sobe este servidor).
+ * Executar via `npm run example` (o client da história sobe este servidor).
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'

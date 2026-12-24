@@ -3,7 +3,10 @@
   "compilerOptions": {
     "outDir": "./dist-examples",
     "declaration": false,
-    "types": ["node"]
+    "types": ["node"],
+    // The base tsconfig pins rootDir to ./src; examples live outside it, so this config
+    // widens the root to the repo (emits dist-examples/src/** and dist-examples/examples/**).
+    "rootDir": "."
   },
   "include": ["src/**/*", "examples/**/*"],
   "exclude": [

@@ -21,7 +21,7 @@ e importam a biblioteca direto de `src/` — não é preciso empacotar o pacote 
 
 | História | O que ensina | Como rodar |
 | --- | --- | --- |
-| [`quickstart-stdio/`](./quickstart-stdio/) | Menor servidor possível: `schemaToMcp()` transforma Query/Mutation em tools automaticamente; cliente stdio descobre e chama as tools (incl. default da SDL) | `npm run example:stdio` |
+| [`quickstart-stdio/`](./quickstart-stdio/) | Menor servidor possível: `schemaToMcp()` transforma Query/Mutation em tools automaticamente; cliente stdio descobre e chama as tools (incl. default da SDL) | `npm run example` |
 
 ## HTTP
 
@@ -37,6 +37,7 @@ das histórias são apenas a forma automatizada e determinística de fazer a mes
 
 ## Convenções
 
-- Comentários de código em **pt-BR**; identificadores em inglês (constituição, Regras de Idioma).
+- Comentários de código em **inglês** para trabalho novo (a regra antiga em pt-BR está
+  superseda — ver seção Language no README da raiz); identificadores e IDs técnicos em inglês.
 - Nomes das tools derivados do SDL são estáveis (`createTodo` → `create-todo`) — se um
   exemplo depender de um nome, ele está documentado ali.

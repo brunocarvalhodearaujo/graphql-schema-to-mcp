@@ -19,8 +19,9 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { buildSchema, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { schemaToMcp } from './index';
 
-/** Marker used as a secret value inside resolver-thrown errors (Security Rule 4). */
-const SENSITIVE_MARKER = 'ghp_SUPERSECRET_VALUE_9f3a2b';
+/** Marker used as a secret value inside resolver-thrown errors (Security Rule 4). Deliberately
+ *  NOT shaped like a real credential so secret scanners never flag this test fixture. */
+const SENSITIVE_MARKER = 'SENSITIVE-FIXTURE-VALUE-9f3a2b';
 
 /** Text content shape returned by the SDK in CallToolResult. */
 type TextContent = Array<{ type: string; text: string }>;

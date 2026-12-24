@@ -122,11 +122,11 @@ description: "Lista de tarefas para implementação do recurso 001-schema-to-mcp
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T022 [P] Criar `examples/express-server.ts`: Express sobre `node:http` com `StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, transport novo por request e `response.on('close', () => transport.close())` (setup de referência do prompt; research D6), schema demo via `buildSchema`, handler 500 JSON-RPC `-32603` como no exemplo do prompt
-- [ ] T023 [P] Escrever `README.md` na raiz: uso da API (snippet de `contracts/public-api.md`), resumo das regras de mapeamento com link para `specs/001-schema-to-mcp/contracts/schema-mapping.md`, exemplo Express stateless e instruções de execução do script `example`
-- [ ] T024 Validar quickstart V5 (stateless multi-request): subir o exemplo e enviar 50+ requisições MCP sequenciais via cliente SDK — todas processadas sem colisão de request IDs/estado residual (SC-004, FR-007)
-- [ ] T025 Confirmar `npm test` com cobertura global ≥95% (thresholds do `package.json`) e registrar evidência do ciclo TDD na revisão (constituição: gate de merge exige testes escritos antes do código)
-- [ ] T026 Auditoria de constituição em todo o diff: comentários pt-BR, identificadores/IDs técnicos em inglês, nenhum segredo commitado nem impresso em log, nomes de tools/resources estáveis e documentados (MAJOR se renomear), `examples/` não vaza para dependências de runtime
+- [X] T022 [P] Criar `examples/express-server.ts`: Express sobre `node:http` com `StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, transport novo por request e `response.on('close', () => transport.close())` (setup de referência do prompt; research D6), schema demo via `buildSchema`, handler 500 JSON-RPC `-32603` como no exemplo do prompt
+- [X] T023 [P] Escrever `README.md` na raiz: uso da API (snippet de `contracts/public-api.md`), resumo das regras de mapeamento com link para `specs/001-schema-to-mcp/contracts/schema-mapping.md`, exemplo Express stateless e instruções de execução do script `example`
+- [X] T024 Validar quickstart V5 (stateless multi-request): subir o exemplo e enviar 50+ requisições MCP sequenciais via cliente SDK — todas processadas sem colisão de request IDs/estado residual (SC-004, FR-007)
+- [X] T025 Confirmar `npm test` com cobertura global ≥95% (thresholds do `package.json`) e registrar evidência do ciclo TDD na revisão (constituição: gate de merge exige testes escritos antes do código)
+- [X] T026 Auditoria de constituição em todo o diff: comentários pt-BR, identificadores/IDs técnicos em inglês, nenhum segredo commitado nem impresso em log, nomes de tools/resources estáveis e documentados (MAJOR se renomear), `examples/` não vaza para dependências de runtime
 
 ---
 

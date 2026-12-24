@@ -37,12 +37,24 @@ That's it. Any MCP client connecting over stdio will discover one tool per Query
   order (type map walked alphabetically), so the same schema always produces the same tools.
 - **Descriptions preserved**: SDL docstrings become tool descriptions; fields without one get a
   fallback like `Query: greet` / `Mutation: createTodo`.
-- **Validated inputs**: argument types are converted to a JSON Schema input shape (scalars,
-  enums, lists, non-nulls, SDL defaults). Omitted arguments fall through so GraphQL's own SDL
-  defaults apply.
+- **Validated inputs**: every argument is validated against a zod schema derived from the GraphQL
+  types (scalars, enums, lists, non-nulls, SDL defaults) *before* execution — an invalid call fails
+  with a structured `INVALID_INPUT` envelope naming the offending field instead of reaching a
+  resolver. Omitted arguments fall back to their SDL defaults.
 - **Execution**: each tool call runs the corresponding `query`/`mutation` document against your
-  schema and returns `JSON.stringify(data)` as text content (GraphQL errors surface in the same
-  payload rather than being leaked as stack traces).
+  schema and returns `JSON.stringify(data)` as text content. GraphQL failures never leak stack
+  traces or raw resolver messages: they surface as a single-line envelope with `isError: true`
+  (`[graphql-schema-to-mcp] EXECUTION_ERROR: ...`; codes are the closed set
+  `INVALID_INPUT`, `SCHEMA_ERROR`, `EXECUTION_ERROR`, `REGISTRATION_CONFLICT`).
+- **Type catalog & resource URIs**: object, enum, union and interface types are also published as
+  MCP resources at `graphql://types/<name>`; types carrying an `id: ID!` field plus a matching
+  single-`ID!` query get parametrized templates (`graphql://todos/{id}`), with list enumeration
+  when an equivalent query exists.
+
+The normative rules behind this summary live in
+[`specs/001-schema-to-mcp/contracts/schema-mapping.md`](specs/001-schema-to-mcp/contracts/schema-mapping.md);
+the error envelope contract is specified in [`error-contract.md`](specs/001-schema-to-mcp/contracts/error-contract.md)
+and the public API surface in [`public-api.md`](specs/001-schema-to-mcp/contracts/public-api.md).
 
 ### Example tools from a demo schema
 
