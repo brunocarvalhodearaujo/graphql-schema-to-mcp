@@ -4,6 +4,16 @@
     "outDir": "./dist-examples",
     "declaration": false,
     "types": ["node"],
+    // graphql@17 ships two identical declaration trees (index.d.ts for node10/require consumers,
+    // index.d.mts for ESM/import consumers). TypeScript resolves bare 'graphql' differently per
+    // importer: our CJS-style sources get index.d.ts, while @apollo/server's ESM-typed graph gets
+    // index.d.mts — two "unrelated" copies of the same nominal types (TS2719 on GraphQLSchema etc.).
+    // Pinning the bare specifier to one file gives every importer in this compilation a single
+    // identity. Type-level only; runtime still resolves via package.json require conditions.
+    "baseUrl": ".",
+    "paths": {
+      "graphql": ["node_modules/graphql/index.d.mts"]
+    },
     // The base tsconfig pins rootDir to ./src; examples live outside it, so this config
     // widens the root to the repo (emits dist-examples/src/** and dist-examples/examples/**).
     "rootDir": "."

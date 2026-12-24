@@ -15,7 +15,7 @@ preservada da SDL e entrada validada por JSON Schema derivado dos tipos GraphQL.
 ## Executar
 
 ```bash
-npm run example:stdio
+npm run example
 ```
 
 O client compila a história (`tsc -p tsconfig.examples.json`), sobe o próprio servidor

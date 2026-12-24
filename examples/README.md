@@ -29,6 +29,12 @@ e importam a biblioteca direto de `src/` — não é preciso empacotar o pacote 
 | --- | --- | --- |
 | [`express-http/`](./express-http/) | Servidor MCP stateless sobre Express com `NodeStreamableHTTPServerTransport` de `@modelcontextprotocol/node` (transporte novo por request, JSON response); cliente HTTP verifica tools via Streamable HTTP | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
 
+## Apollo Server
+
+| História | O que ensina | Como rodar |
+| --- | --- | --- |
+| [`apollo-server/`](./apollo-server/) | Integração opt-in (feature 004): ApolloServer v6 hospeda o schema e `apolloMcpPlugin()` expõe as tools/resources MCP em porta dedicada (`/mcp`, stateless), com ciclo de vida entregue pelo próprio Apollo | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
+
 ## Verificação manual (opcional)
 
 Para inspecionar as tools geradas com um cliente MCP de terceiros, aponte qualquer host

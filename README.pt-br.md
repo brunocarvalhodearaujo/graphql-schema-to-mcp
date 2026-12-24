@@ -116,9 +116,51 @@ app.listen(3000);
 Uma versão completa e executável (com um cliente autoverificável) está em
 [`examples/express-http/`](examples/express-http/).
 
+### Apollo Server (plugin opt-in)
+
+Se seu app já hospeda GraphQL com Apollo Server, você não precisa construir a ponte HTTP à mão:
+`apolloMcpPlugin()` registra um **listener dedicado sem estado** que serve as tools e resources MCP
+derivadas do MESMO schema em `POST /mcp`:
+
+```ts
+import { ApolloServer } from '@apollo/server';
+import { startStandaloneServer } from '@apollo/server/standalone';
+import { apolloMcpPlugin } from 'graphql-schema-to-mcp';
+
+const server = new ApolloServer({
+  schema,
+  plugins: [
+    apolloMcpPlugin({
+      port: 3001, // listener MCP dedicado (default: 3001)
+      serverName: 'meu-app', // nome reportado pelo McpServer interno
+      // serverVersion: '1.2.3', // default: versão deste pacote
+    }),
+  ],
+});
+
+const { url } = await startStandaloneServer(server, { listen: { port: 4000 } });
+```
+
+Garantias (contrato normativo em
+[`specs/004-apollo-server-plugin/contracts/apollo-plugin.md`](specs/004-apollo-server-plugin/contracts/apollo-plugin.md)):
+
+- **Opt-in, zero efeitos colaterais**: construir a fábrica sem passá-la em `plugins` não abre porta
+  nenhuma. Consumidores desta biblioteca nunca precisam do Apollo instalado — `src/` não importa
+  `@apollo/server` em nenhuma forma (verificado por teste de guard estático).
+- **Ciclo de vida entregue pelo Apollo**: o listener sobe no `serverWillStart` e é drenado/parado no
+  shutdown — as portas GraphQL e MCP são liberadas juntas.
+- **Mesmo mapeamento, mesmo transporte**: cada request recebe transporte + `McpServer` novos em
+  estado zero construídos pelo `schemaToMcp`, portanto a descoberta tem paridade exata com as regras
+  de mapeamento da biblioteca e entrada inválida produz o envelope canônico de uma linha (sem stack
+  traces).
+- **Limitação conhecida**: hot reload de mudanças no schema não é suportado — reinicie o processo
+  para pegar edições no schema (fora do escopo mínimo desta feature, deliberadamente).
+
+Uma versão completa e executável está em [`examples/apollo-server/`](examples/apollo-server/).
+
 ### Exemplos executáveis
 
-O diretório [`examples/`](examples/) contém duas histórias autoverificáveis — cada par `server.ts`
+O diretório [`examples/`](examples/) contém três histórias autoverificáveis — cada par `server.ts`
 + `client.ts` executa ponta a ponta, e o cliente sai com código diferente de zero em qualquer
 divergência:
 
@@ -126,6 +168,7 @@ divergência:
 | --- | --- | --- |
 | [`quickstart-stdio/`](examples/quickstart-stdio/) | Servidor stdio mínimo; descoberta + chamadas de ferramentas (incl. padrões SDL) | `npm run example` |
 | [`express-http/`](examples/express-http/) | Servidor MCP Streamable HTTP sem estado no Express | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
+| [`apollo-server/`](examples/apollo-server/) | Apollo Server v6 hospeda o GraphQL; o plugin opt-in expõe tools/resources MCP em porta dedicada com ciclo de vida entregue pelo Apollo | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
 
 Eles compilam via `tsconfig.examples.json` (saída em `dist-examples/`) e importam a biblioteca
 diretamente de `src/`, portanto não é necessário nenhum passo de empacotamento.
@@ -137,8 +180,9 @@ diretamente de `src/`, portanto não é necessário nenhum passo de empacotament
 - **Linguagem**: TypeScript, compilado para `dist/` (veja [Primeiros passos](#primeiros-passos)).
 - **Dependências** (`graphql-schema-to-mcp` em si): `graphql`, `@modelcontextprotocol/server`,
   `@modelcontextprotocol/client`, `zod`.
-- **Dependências de desenvolvimento**: Jest + ts-jest + TypeScript; `express` e
-  `@modelcontextprotocol/node` (wrapper do transporte Node) são usados apenas pelo exemplo HTTP.
+- **Dependências de desenvolvimento**: Jest + ts-jest + TypeScript; `express`,
+  `@modelcontextprotocol/node` (wrapper do transporte Node) e `@apollo/server` são usados apenas
+  pelos exemplos/testes — nunca no runtime do pacote publicado.
 
 ## Primeiros passos
 
@@ -154,6 +198,8 @@ npm install
 | `npm run example`      | Compila os exemplos e executa o quickstart stdio (servidor + cliente) |
 | `npm run example:http:server` | Executa o servidor MCP HTTP no Express (porta 3000, sobrescreva com `PORT`) |
 | `npm run example:http:client` | Executa o cliente HTTP que verifica o servidor        |
+| `npm run example:apollo` | Compila os exemplos e executa Apollo Server v6 + o plugin MCP (GraphQL em 4000, MCP em 3001; sobrescreva com `GRAPHQL_PORT`/`MCP_PORT`) |
+| `npm run example:apollo:client` | Executa o cliente que verifica paridade de descoberta + uma chamada real contra o schema hospedado pelo Apollo |
 
 ## Testes
 

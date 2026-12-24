@@ -8,12 +8,43 @@ documented in `specs/002-mcp-sdk-v2-migration/contracts/import-mapping.md`.
 
 ## Current toolchain state
 
-The repository is fully configured and verified green (as of feature 002):
+The repository is fully configured and verified green (as of feature 004):
 
 - `tsconfig.json` exists (`target` ES2022, `module` commonjs, `strict`, `"types": ["jest", "node"]`;
   `rootDir: ./src` → `outDir: ./dist`). `tsconfig.examples.json` extends it for the examples tree.
 - `npm run build`, `npm test` (coverage threshold ≥95% enforced globally) and `npm run build:example`
   all pass on the current dependency set.
+
+## Apollo integration (feature 004) — opt-in, structural contract
+
+- `apolloMcpPlugin(options?)` plus its types (`ApolloServerPluginLike`, `ApolloMcpPluginOptions`)
+  are exported from the public barrel `src/index.ts`; implementation lives in
+  `src/apollo/{options,listener,plugin}.ts`. It exposes the same tools/resources `schemaToMcp()`
+  derives from a schema, over a dedicated stateless HTTP listener (`POST /mcp`).
+- **`src/` must never import `@apollo/server`** — not value, not type (research D2 in
+  `specs/004-apollo-server-plugin/`). This is enforced by the static guard in `src/apollo/optin.spec.ts`
+  (scans non-spec `src/**/*.ts`) and is a quickstart exit criterion. The package exists only as a
+  devDependency, used by tests and examples.
+- Contract shape: options are validated synchronously at factory call time; schema validation happens
+  inside `serverWillStart`; the listener is bare `node:http` with `POST /mcp` only (other methods/paths
+  → 405/404); each request gets a fresh stateless transport + `McpServer`; shutdown handlers are
+  idempotent. See `contracts/apollo-plugin.md` for the normative guarantees.
+- **Never add `--experimental-vm-modules` to the jest test script**: Apollo v6 is ESM-only and that
+  flag breaks two existing suites (measured during feature 004). Real-Apollo integration proof lives in
+  `examples/apollo-server/`, where plain Node runs `require(esm)` natively.
+
+## Examples gotchas (`tsconfig.examples.json` / `dist-examples/`)
+
+- The examples tsconfig pins the bare specifier `graphql` via `paths` to
+  `node_modules/graphql/index.d.mts`. graphql@17 ships two identical declaration trees and TypeScript 6
+  resolves `'graphql'` differently per importer format (CJS-style sources → `.d.ts`; the
+  `@apollo/server` ESM-typed graph → `.d.mts`), which yields unrelated-duplicate nominal types
+  (TS2719/TS2322) when both appear in one compilation. The pin is type-level only; do not remove it
+  without reproducing that failure.
+- Examples compile with `rootDir: "."`, so compiled modules land at `dist-examples/src/**` — a deeper
+  layout than jest (`src/`) and the main build (`dist/`). Never locate repo-root files from `src/` with
+  fixed relative jumps like `path.join(__dirname, '..', '..')`; use the bounded upward search shown in
+  `src/apollo/options.ts`.
 
 ## Commands
 
