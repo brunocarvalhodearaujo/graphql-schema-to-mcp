@@ -1,0 +1,61 @@
+name: Test Matrix — GraphQL-JS Series
+
+# Matriz de compatibilidade por série do GraphQL-JS (feature 003-graphql-16-compat, research D6).
+# Cada job é uma execução ISOLADA da série declarada em package.json (substituição controlada da
+# dependência + fresh install sem lockfile herdado), garantindo FR-004/SC-001: 100% de aprovação e
+# cobertura >=95% em cada série. O publish.yml existente não é tocado por este workflow.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-matrix:
+    name: 🧪 graphql@${{ matrix.graphql-series }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Série atual do repositório: 17. A série mínima da faixa suportada (>=16 <18): 16.
+        graphql-series: ["16", "17"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Pin GraphQL-JS series and adjust devDependencies
+        run: |
+          npm pkg set dependencies.graphql="^${{ matrix.graphql-series }}"
+          # A suíte nunca importa @apollo/server (guard estático em src/apollo/optin.spec.ts); o peer
+          # pin dele (graphql ^17.1.0) causaria ERESOLVE sob a série 16 — removido apenas nos jobs
+          # que não são da série atual (contracts G-C7).
+          if [ "${{ matrix.graphql-series }}" != "17" ]; then
+            node -e "const p = require('./package.json'); delete p.devDependencies['@apollo/server']; require('fs').writeFileSync('./package.json', JSON.stringify(p, null, 2) + '\n')"
+          fi
+
+      - name: Fresh install (no inherited lockfile)
+        run: |
+          rm -f package-lock.json
+          npm install
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Run test suite (coverage thresholds >=95% enforced)
+        run: npm test
+
+      - name: Upload test evidence (Entidade 2 — Série validada)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-evidence-graphql-${{ matrix.graphql-series }}
+          path: |
+            junit.xml
+            coverage/lcov.info
+          retention-days: 30

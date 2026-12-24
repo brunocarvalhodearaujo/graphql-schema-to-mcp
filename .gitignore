@@ -4,6 +4,7 @@ dist-examples/
 lambda/
 storage/
 .env
+.env*
 junit.xml
 coverage/
 .DS_Store

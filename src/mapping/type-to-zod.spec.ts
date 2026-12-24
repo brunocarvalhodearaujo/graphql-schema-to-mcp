@@ -222,7 +222,7 @@ describe('Casos de borda — esquemas programáticos e guardas defensivos', () =
     // GraphQLDefaultInput = { value } (contrato de tipos do graphql-js v17).
     const Query = new GraphQLObjectType({
       name: 'Query',
-      fields: { greet: { type: GraphQLString, args: { times: { type: GraphQLInt, default: { value: 3 } } } } },
+      fields: { greet: { type: GraphQLString, args: { times: { type: GraphQLInt, defaultValue: 3 } } } },
     });
     const schema = new GraphQLSchema({ query: Query });
 
@@ -242,8 +242,8 @@ describe('Casos de borda — esquemas programáticos e guardas defensivos', () =
         t: {
           type: GraphQLString,
           args: {
-            count: { type: GraphQLInt, default: { value: 0 } },
-            flag: { type: GraphQLBoolean, default: { value: false } },
+            count: { type: GraphQLInt, defaultValue: 0 },
+            flag: { type: GraphQLBoolean, defaultValue: false },
           },
         },
       },

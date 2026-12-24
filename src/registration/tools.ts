@@ -41,7 +41,7 @@ export interface OperationToolTarget {
   /** Nome GraphQL do campo — origem do registro no MappingRegistry. */
   fieldName: string;
   /** Campo resolvido (args + tipo de retorno). */
-  field: GraphQLField;
+  field: GraphQLField<any, any>;
   /** Nome MCP publicado (kebab-case estável, já com colisão resolvida pelo orquestrador). */
   toolName: string;
 }

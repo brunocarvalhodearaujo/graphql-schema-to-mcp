@@ -14,6 +14,10 @@ The repository is fully configured and verified green (as of feature 004):
   `rootDir: ./src` → `outDir: ./dist`). `tsconfig.examples.json` extends it for the examples tree.
 - `npm run build`, `npm test` (coverage threshold ≥95% enforced globally) and `npm run build:example`
   all pass on the current dependency set.
+- The direct dependency `graphql` is declared as `>=16 <18` (feature `003-graphql-16-compat`):
+  minimum series 16, validated series `[16, 17]` — full suite per series in isolated installs via
+  `.github/workflows/test-matrix.yml`. Examples remain pinned to the current series (17) because
+  `tsconfig.examples.json` resolves GraphQL types through `index.d.mts`, which exists only from v17.
 
 ## Apollo integration (feature 004) — opt-in, structural contract
 

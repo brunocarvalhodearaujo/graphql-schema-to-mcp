@@ -68,7 +68,11 @@ function abstractMembersText(schema: GraphQLSchema, abstractType: GraphQLUnionTy
 function defaultJSValueOf(value: InputValueSource, schema: GraphQLSchema): unknown {
   const fromAst = value.astNode?.defaultValue;
   if (fromAst) return valueFromAST(fromAst, getNullableType(value.type) as GraphQLInputType);
-  return (value.default as { value?: unknown } | undefined)?.value;
+  // Leitura dual-versione: forma moderna `default: { value }` (graphql-js >=17) com fallback
+  // para a forma legada `defaultValue` (graphql-js <=16, valor já coercado).
+  const modern = (value as { default?: { value?: unknown } }).default?.value;
+  if (modern !== undefined) return modern;
+  return (value as { defaultValue?: unknown }).defaultValue;
 }
 
 /** Schema zod base de um escalar/enum (§3 e §4 linha enum). */

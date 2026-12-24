@@ -14,6 +14,23 @@ import { buildSchema, GraphQLObjectType } from 'graphql';
 import type { GraphQLSchema } from 'graphql';
 import { schemaToMcp } from '../index';
 
+// Mock hoisted neutro de versão — mesma estratégia de error-propagation.spec.ts: o export
+// `graphql` não é spiable de forma estável entre as séries suportadas (descritor de propriedade
+// difere entre graphql@16 e @17) e jest.fn persistido seria resetado pelo resetMocks global.
+// Função plain com gancho explícito para o teste de falha catastrófica — FR-003/SC-001.
+jest.mock('graphql', () => {
+  const actual = jest.requireActual('graphql') as Record<string, unknown>;
+  const realGraphql = actual.graphql as (...args: unknown[]) => unknown;
+  let forced: ((...args: unknown[]) => unknown) | null = null;
+  return {
+    ...actual,
+    graphql: (...args: unknown[]) => (forced ?? realGraphql)(...args),
+    __forceGraphqlRejection: (fn: ((...args: unknown[]) => unknown) | null) => {
+      forced = fn;
+    },
+  };
+});
+
 /** Extracts the text payload of a read response (the bridge always emits text; blob is unused). */
 function textOf(read: Awaited<ReturnType<Client['readResource']>>): string {
   const content = read.contents[0];
@@ -383,21 +400,25 @@ describe('US2 — safe EXECUTION_ERROR envelope on failed reads (§6)', () => {
     attachResolvers(schema, 'Query', { todo: (args) => ({ id: args.id }) });
 
     const client = await connectAfterRegister(schema);
-    // graphql() fulfills with data-or-errors by its public contract, so the read callback's
-    // catch arm guards only catastrophes outside the library's control. Force one rejection
-    // through a spy (restored below; resetMocks isolates it from every other test) and pin
-    // that the fallback emits the safe envelope — never the raw JS message/paths.
-    const spy = jest.spyOn(require('graphql') as any, 'graphql').mockRejectedValueOnce(
-      new Error('SENSITIVE raw JS failure /absolute/path/to/secret')
-    );
+    // graphql() resolve com data-or-errors pelo contrato público, então o braço de catch do callback
+    // de leitura protege só contra catástrofes fora do controle da biblioteca: força uma rejeição via
+    // gancho explícito do mock hoisted e fixa que o fallback emite o envelope seguro — nunca mensagens
+    // cruas/paths de JS.
+    const gql = require('graphql') as {
+      __forceGraphqlRejection: (fn: (() => Promise<never>) | null) => void;
+    };
+    gql.__forceGraphqlRejection(() => Promise.reject(new Error('SENSITIVE raw JS failure /absolute/path/to/secret')));
 
-    const read = await client.readResource({ uri: 'graphql://todos/7' });
-    const text = textOf(read);
+    try {
+      const read = await client.readResource({ uri: 'graphql://todos/7' });
+      const text = textOf(read);
 
-    expect(text).toBe('[graphql-schema-to-mcp] EXECUTION_ERROR: could not read resource');
-    expect(text).not.toContain('SENSITIVE');
-    expect(text).not.toContain('/absolute/path');
-    spy.mockRestore();
+      expect(text).toBe('[graphql-schema-to-mcp] EXECUTION_ERROR: could not read resource');
+      expect(text).not.toContain('SENSITIVE');
+      expect(text).not.toContain('/absolute/path');
+    } finally {
+      gql.__forceGraphqlRejection(null);
+    }
   });
 });
 

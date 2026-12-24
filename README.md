@@ -222,6 +222,21 @@ directly from `src/`, so no packaging step is needed.
   (Node transport wrapper) and `@apollo/server` are used by the examples/tests only — never at
   runtime of the published package.
 
+## GraphQL-JS compatibility
+
+- **Supported range**: `graphql >=16 <18`, declared in the package's `dependencies` field; the
+  minimum accepted series is 16.x.
+- **Validated series** (full test suite executed in isolated per-series installs, 100% passing with
+  ≥95% coverage): **16** (validated at 16.15.0) and **17** (validated at 17.1.0). The list is
+  closed: a new series joins only after validation by the CI matrix
+  (`.github/workflows/test-matrix.yml`).
+- Versions **below 16 are not supported**. Note that npm does not reject such an install loudly:
+  measured behavior (npm 11.x) is a successful resolution that may hoist a second, nested graphql copy
+  alongside yours — an out-of-range configuration with no contract guarantee. Align your `graphql` to
+  `>=16 <18` before installing this package. No runtime version check exists.
+- The runnable **examples** stay pinned to the current series (17): their tsconfig resolves GraphQL
+  types through `index.d.mts`, a declaration file that does not exist in graphql@16.
+
 ## Getting started
 
 ```bash

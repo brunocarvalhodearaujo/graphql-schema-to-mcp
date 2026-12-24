@@ -184,6 +184,22 @@ diretamente de `src/`, portanto não é necessário nenhum passo de empacotament
   `@modelcontextprotocol/node` (wrapper do transporte Node) e `@apollo/server` são usados apenas
   pelos exemplos/testes — nunca no runtime do pacote publicado.
 
+## Compatibilidade com GraphQL-JS
+
+- **Faixa suportada**: `graphql >=16 <18`, declarada no campo `dependencies` do pacote; a série
+  mínima aceita é 16.x.
+- **Séries validadas** (suíte completa executada em instalação isolada por série, 100% de aprovação
+  com cobertura ≥95%): **16** (validada em 16.15.0) e **17** (validada em 17.1.0). A lista é fechada:
+  uma nova série entra apenas após validação pela matriz de CI
+  (`.github/workflows/test-matrix.yml`).
+- Versões **anteriores à 16 não são suportadas**. Atenção: o npm não rejeita uma instalação fora da
+  faixa de forma ruidosa — comportamento medido (npm 11.x) é resolução bem-sucedida que pode montar uma
+  segunda cópia aninhada do graphql ao lado da sua, configuração fora da faixa sem garantia de
+  contrato. Alinhe seu `graphql` para `>=16 <18` antes de instalar este pacote. Não existe
+  verificação de versão em runtime.
+- Os **examples** executáveis permanecem pinados na série atual (17): o tsconfig deles resolve os
+  tipos do GraphQL via `index.d.mts`, declaração que não existe em graphql@16.
+
 ## Primeiros passos
 
 ```bash

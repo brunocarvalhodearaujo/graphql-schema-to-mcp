@@ -18,6 +18,27 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { buildSchema, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { schemaToMcp } from './index';
 
+// Mock hoisted neutro de versão para o export `graphql`:
+// - jest.spyOn na propriedade do módulo NÃO funciona em graphql@16 (descritor não-configurável;
+//   medido: "Cannot redefine property") — e o comportamento difere entre as séries suportadas;
+// - um jest.fn de pass-through no factory seria dizimado pelo resetMocks global (implementação
+//   removida antes de cada teste → chamada retornaria undefined).
+// Por isso `graphql` é uma função plain que delega para a implementação real por padrão, com um
+// gancho explícito (`__forceGraphqlRejection`) usado apenas pelos testes de falha catastrófica.
+// Todos os demais exports permanecem reais — FR-003/SC-001.
+jest.mock('graphql', () => {
+  const actual = jest.requireActual('graphql') as Record<string, unknown>;
+  const realGraphql = actual.graphql as (...args: unknown[]) => unknown;
+  let forced: ((...args: unknown[]) => unknown) | null = null;
+  return {
+    ...actual,
+    graphql: (...args: unknown[]) => (forced ?? realGraphql)(...args),
+    __forceGraphqlRejection: (fn: ((...args: unknown[]) => unknown) | null) => {
+      forced = fn;
+    },
+  };
+});
+
 /** Marker used as a secret value inside resolver-thrown errors (Security Rule 4). Deliberately
  *  NOT shaped like a real credential so secret scanners never flag this test fixture. */
 const SENSITIVE_MARKER = 'SENSITIVE-FIXTURE-VALUE-9f3a2b';
@@ -116,23 +137,28 @@ describe('schemaToMcp — US3 error propagation (T019, quickstart V3/V6)', () =>
     attachSpyResolvers(schema, 'Query', { ping: () => 'pong' });
 
     const { client } = await connectAfterRegister(schema);
-    // graphql() fulfills with data-or-errors by its public contract, so the catch arm guards only
-    // catastrophes outside the library's control. Force one rejection through a spy (same technique
-    // as resources.spec.ts; resetMocks isolates it from every other test) and pin that the fallback
-    // emits the safe envelope — never the raw JS message/paths.
-    const spy = jest.spyOn(require('graphql') as any, 'graphql').mockRejectedValueOnce(
-      new Error(`SENSITIVE raw JS failure ${SENSITIVE_MARKER} /absolute/path/to/secret`)
+    // graphql() resolve com data-or-errors pelo contrato público, então o braço de catch protege só
+    // contra catástrofes fora do controle da biblioteca: força uma rejeição via gancho explícito do
+    // mock hoisted e fixa que o fallback emite o envelope seguro — nunca mensagens cruas/paths de JS.
+    const gql = require('graphql') as {
+      __forceGraphqlRejection: (fn: (() => Promise<never>) | null) => void;
+    };
+    gql.__forceGraphqlRejection(() =>
+      Promise.reject(new Error(`SENSITIVE raw JS failure ${SENSITIVE_MARKER} /absolute/path/to/secret`))
     );
 
-    const res = await client.callTool({ name: 'ping', arguments: {} });
+    try {
+      const res = await client.callTool({ name: 'ping', arguments: {} });
 
-    expect(res.isError).toBe(true);
-    const text = firstText(res);
-    expect(text).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: .+$/);
-    expect(text).not.toContain('SENSITIVE');
-    expect(text).not.toContain(SENSITIVE_MARKER);
-    expect(text).not.toContain('/absolute/path');
-    spy.mockRestore();
+      expect(res.isError).toBe(true);
+      const text = firstText(res);
+      expect(text).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: .+$/);
+      expect(text).not.toContain('SENSITIVE');
+      expect(text).not.toContain(SENSITIVE_MARKER);
+      expect(text).not.toContain('/absolute/path');
+    } finally {
+      gql.__forceGraphqlRejection(null);
+    }
   });
 
   test('valid call executes normally (hardening does not break the happy path)', async () => {

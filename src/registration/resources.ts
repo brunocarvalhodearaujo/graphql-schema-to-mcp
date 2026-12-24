@@ -61,7 +61,7 @@ const RESOURCE_MIME_TYPE = 'application/json';
 /** Query field candidate in deterministic (alphabetical) visitation order. */
 interface QueryFieldCandidate {
   fieldName: string;
-  field: GraphQLField;
+  field: GraphQLField<any, any>;
 }
 
 /** Static catalog entry, built eagerly so reads never recompute (deterministic + cheap). */
@@ -107,7 +107,7 @@ function queryFieldCandidates(schema: GraphQLSchema): QueryFieldCandidate[] {
 /** §6 heuristic part 1: a field named exactly `id` with SDL type `ID!`. */
 function hasStrictIdField(type: GraphQLObjectType): boolean {
   const idField = type.getFields().id;
-  return Boolean(idField) && (idField as GraphQLField).type.toString() === 'ID!';
+  return Boolean(idField) && (idField as GraphQLField<any, any>).type.toString() === 'ID!';
 }
 
 /** §6 heuristic part 2 (read): unique `ID!` argument + returns exactly this object type. */
