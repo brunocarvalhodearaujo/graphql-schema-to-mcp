@@ -1,20 +1,21 @@
 /**
- * Tipos e validação das opções do plugin Apollo (Fase 2 — tasks T004/T005).
- * Fonte de verdade: contracts/apollo-plugin.md ("Assinatura") e data-model.md § 1
- * (`ApolloMcpPluginOptions.port` / `.serverName` / `.serverVersion`).
+ * Tipos e validação das opções do plugin Apollo — contrato 006-external-httpserver.
+ * Fonte de verdade: contracts/external-httpserver-plugin.md ("Assinatura") e data-model.md § 1
+ * (`ApolloMcpPluginOptions.httpServer` OBRIGATÓRIO; remoção de `port`/`DEFAULT_MCP_PORT`;
+ * `ResolvedApolloMcpOptions` adensado).
  *
- * Estritamente estrutural (research D2): este módulo NÃO importa `@apollo/server` —
- * em nenhum formato, nem valor nem tipo. Os tipos locais descrevem a forma que o
- * Apollo Server espera do plugin sem acoplar o pacote ao grafo de dependências dele.
+ * Tipagem exclusivamente estrutural via `node:http` (research D2 REVISED — commit 007d3a0):
+ * este módulo continua LIVRE de `@apollo/server`; só `src/apollo/plugin.ts` usa o pacote, e
+ * apenas como tipos. A referência validada ao `http.Server` NÃO viaja nas options resolvidas
+ * (data-model.md § 1) — é retida pela closure da fábrica em `plugin.ts`.
  *
- * Erros: uso programático incorreto (option com tipo/faixa inválida) lança erro no
- * envelope canônico existente de `src/errors.ts` (code SCHEMA_ERROR, reutilizado —
- * nenhum novo code é adicionado ao enum fechado; research D5). O padrão de
- * lançamento síncrono espelha `schema-to-mcp.ts`.
+ * Erros: uso programático incorreto lança no envelope canônico de `src/errors.ts` (code
+ * SCHEMA_ERROR reutilizado — nenhum code novo no enum fechado; research D5), com lançamento
+ * síncrono na chamada da fábrica antes de qualquer efeito colateral (FR-007/SC-003).
  */
 
+import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { createStructuredError, formatStructuredError } from '../errors';
 
@@ -47,43 +48,42 @@ function readPackageVersion(): string {
 
 const PACKAGE_VERSION: string = readPackageVersion();
 
-/** Porta padrão do listener MCP dedicado (data-model § 1). Sem variável de ambiente. */
-export const DEFAULT_MCP_PORT = 3001;
-
 /** Nome padrão reportado pelo McpServer interno (data-model § 1). */
 export const DEFAULT_SERVER_NAME = 'graphql-schema-to-mcp';
 
 /**
  * Fábrica de contexto por requisição (005 — data-model.md § 1 `ApolloMcpContextFactory`,
  * contracts/plugin-context.md "Superfície pública"). Recebe o objeto HTTP **bruto** recebido
- * pelo listener no endpoint `/mcp` (decisão Q2=A / research D3 — o segundo parâmetro do Express
- * não é repassado) e devolve um valor de contexto arbitrário, síncrono ou Promise (research D6).
- * O retorno pode conter segredos (tokens): nunca é logado nem exposto ao cliente (research D5).
+ * pelo endpoint `/mcp` (decisão Q2=A / research D3) e devolve um valor de contexto arbitrário,
+ * síncrono ou Promise (research D6). O retorno pode conter segredos (tokens): nunca é logado
+ * nem exposto ao cliente.
  */
 export interface ApolloMcpContextFactory {
-  (request: IncomingMessage): unknown | Promise<unknown>;
+  (request: http.IncomingMessage): unknown | Promise<unknown>;
 }
 
-/** Opções mínimas e todas opcionais da fábrica do plugin (contracts "Assinatura"). */
+/** Opções da fábrica do plugin (contracts/external-httpserver-plugin.md "Assinatura"). */
 export interface ApolloMcpPluginOptions {
-  /** Porta do listener HTTP dedicado que serve /mcp (inteiro > 0 e ≤ 65535). Default: 3001. */
-  port?: number;
+  /**
+   * Servidor HTTP já criado pelo chamador sobre o qual o endpoint `/mcp` é servido (FR-001,
+   * OBRIGATÓRIO). Validado na fábrica (`instanceof http.Server`); o plugin nunca vincula nem
+   * fecha este servidor — esses papéis pertencem ao chamador (FR-005/US3).
+   */
+  httpServer: http.Server;
   /** Nome reportado pelo McpServer interno (string não vazia). Default: 'graphql-schema-to-mcp'. */
   serverName?: string;
   /** Versão reportada pelo McpServer interno (string não vazia). Default: versão do pacote. */
   serverVersion?: string;
-  /**
-   * Factory opcional de contexto por requisição (005 — data-model.md § 2, contracts G-C1..G-C7).
-   * Quando presente, é computada uma vez por requisição HTTP aceita em POST /mcp e o resultado
-   * vira o contexto GraphQL daquela troca. Omissão = recurso desligado (retrocompatibilidade,
-   * G-C3). Validação de tipo (não-função ⇒ SCHEMA_ERROR) acontece na US3/T010 deste plano.
-   */
+  /** Factory opcional de contexto por requisição computada uma vez no caminho POST /mcp aceito (005 — G-C3). */
   context?: ApolloMcpContextFactory;
 }
 
-/** Options já resolvidas (defaults aplicados) — consumidas pelo listener/plugin. */
+/**
+ * Options já resolvidas (defaults aplicados) e CONGELADAS — snapshot adensado conforme
+ * data-model.md § 1: apenas os três campos acima, SEM `port` (removido, FR-006/Q1=opção C) e
+ * SEM o `httpServer` (a referência validada viaja pela closure da fábrica, não por aqui).
+ */
 export interface ResolvedApolloMcpOptions {
-  port: number;
   serverName: string;
   serverVersion: string;
   /** Referência à factory validada ou `undefined` (005 — data-model.md § 3). Chamada exclusivamente no caminho de requisição. */
@@ -102,9 +102,12 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 /**
- * Valida as opções e devolve a forma resolvida (defaults aplicados).
- * Lançamento síncrono no envelope canônico para qualquer valor fora das restrições
- * de data-model § 1 — nenhuma option carrega credenciais ou segredos.
+ * Valida as opções e devolve a forma resolvida congelada (defaults aplicados), na ordem
+ * determinística de research D5:
+ *   (a) forma do objeto → (b) rejeição explícita de `port` presente (campo removido; mensagem
+ *   de migração, nenhum fallback que abra porta) → (c) `httpServer` obrigatório e instância de
+ *   `http.Server` → (d) validações existentes de serverName/serverVersion/context.
+ * Lançamento síncrono no envelope canônico — nenhuma option carrega credenciais ou segredos.
  */
 export function validateApolloMcpOptions(
   options?: ApolloMcpPluginOptions | null
@@ -115,19 +118,26 @@ export function validateApolloMcpOptions(
     }
   }
 
-  const raw = options ?? {};
+  // Vista estrutural: os campos lidos abaixo podem vir de JS sem tipos (`as never`), então o
+  // acesso é feito via propriedades opcionais — inclusive `port`, que NÃO faz mais parte da
+  // superfície tipada mas precisa ser rejeitado deterministicamente quando presente (D5(b)).
+  const raw = (options ?? {}) as Partial<ApolloMcpPluginOptions> & { port?: unknown };
 
-  let port: number;
+  // D5(b) — remoção determinística de `port` (FR-006, Q1=opção C): qualquer valor distinto de
+  // undefined dispara a rejeição ANTES das demais checagens, com mensagem de migração acionável.
+  // Presença literal da chave com valor undefined conta como AUSENTE (fronteira testada em T002).
   if (raw.port !== undefined) {
-    if (typeof raw.port !== 'number' || !Number.isInteger(raw.port)) {
-      throw optionError('port', 'port deve ser um número inteiro');
-    }
-    if (raw.port < 1 || raw.port > 65535) {
-      throw optionError('port', 'port deve estar na faixa de 1 a 65535');
-    }
-    port = raw.port;
-  } else {
-    port = DEFAULT_MCP_PORT;
+    throw optionError(
+      'port',
+      "o campo port foi removido; use a opção obrigatória httpServer com um servidor node:http já criado (nenhum fallback abre porta)"
+    );
+  }
+
+  // D5(c) — `httpServer` obrigatório e tipado via node:http. Sem ele não existe modo de serviço
+  // implícito: null/undefined/objeto vazio caem aqui com o mesmo diagnóstico canônico.
+  const httpServer = raw.httpServer;
+  if (!(httpServer instanceof http.Server)) {
+    throw optionError('httpServer', 'a opção obrigatória httpServer deve ser um servidor node:http (http.Server) já criado pelo chamador');
   }
 
   let serverName: string;
@@ -153,13 +163,13 @@ export function validateApolloMcpOptions(
   // 005 US3/T010 — data-model.md § 2 (restrição canônica) e contracts/plugin-context.md G-C4:
   // `context` presente deve ser uma função; qualquer outro valor é rejeitado SÍNCRONAMENTE no
   // envelope canônico apontando o campo (FR-004/SC-003), reutilizando `optionError` — nenhum
-  // code novo em ERROR_CODES (research D5). A referência validada viaja congelada para o
-  // listener; a factory só é invocada no caminho de requisição (data-model.md § 3).
+  // code novo em ERROR_CODES (research D5). A referência validada viaja congelada para a fábrica;
+  // a factory só é invocada no caminho de requisição (data-model.md § 3).
   if (raw.context !== undefined && typeof raw.context !== 'function') {
     throw optionError('context', 'context deve ser uma função que devolve o contexto da requisição');
   }
 
   const context = raw.context;
 
-  return Object.freeze({ port, serverName, serverVersion, context });
+  return Object.freeze({ serverName, serverVersion, context });
 }

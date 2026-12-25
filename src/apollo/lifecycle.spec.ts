@@ -1,16 +1,23 @@
 /**
- * Testes de ciclo de vida do plugin Apollo (T010 — US2).
- * Fonte de verdade: spec.md US2 (cenários 1–3, SC-003), contracts/apollo-plugin.md G4/G5/G6,
- * data-model.md § 2/§ 3 e research D6. Mesma estratégia dos testes de US1: fábrica real +
- * service fake `{ schema }` + clientes MCP streamable reais sobre a porta dedicada.
+ * Testes de ciclo de vida do plugin Apollo — contrato 006-external-httpserver.
+ * Migração SC-004 (T004): as construções `{ port }` viraram `{ httpServer }` com servidor real
+ * criado E vinculado pelo chamador (o teste), e as asserções de bind TCP viram requisições reais.
+ * Os cenários que dependiam do listener dedicado (liberação/reuso de porta, EADDRINUSE, falha de
+ * bind) deixaram de existir por design — nenhum caminho do produto vincula porta (FR-006); o
+ * conflito determinístico equivalente (segunda anexação no MESMO servidor) entra na US1/T005–T006
+ * em plugin.spec.ts, e a semântica de drain gracioso completa na US3/T009–T010. O que permanece
+ * aqui é o ciclo de vida que sobrevive à mudança de posse: idempotência de handlers, pass-through
+ * de métodos/erros (G5/G6) e isolamento entre instâncias.
+ * Fonte de verdade: contracts/external-httpserver-plugin.md G4–G6, data-model.md § 2/§ 3,
+ * research D1/D4/D6. Service fake estrutural (sem tipos de `@apollo/server` — TS2719).
  */
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { buildSchema, GraphQLSchema } from 'graphql';
 import http from 'node:http';
-import net from 'node:net';
-import { apolloMcpPlugin } from './plugin';
+import type { AddressInfo } from 'node:net';
+import { apolloMcpPlugin, type ApolloServerPluginLike } from './plugin';
 
 /** Schema fictício simples — o mesmo usado nos testes de US1 (paridade entre arquivos). */
 const TEST_SDL = `
@@ -27,10 +34,66 @@ function buildTestSchema(): GraphQLSchema {
   return schema;
 }
 
-/** Portas determinísticas e crescentes — execução sequencial (jest --runInBand). */
-let nextPort = 34200;
-function pickPort(): number {
-  return ++nextPort;
+/**
+ * Handlers garantidos: o tipo real do pacote declara drainServer/serverWillStop como OPCIONAIS;
+ * a fábrica os devolve sempre — startListeners() pinna a presença em runtime e devolve esta forma
+ * estrutural local (sem importar tipos de `@apollo/server` nos testes).
+ */
+type ShutdownHandlers = { drainServer(): Promise<void>; serverWillStop(): Promise<void> };
+
+/**
+ * Service fake estrutural: o plugin lê apenas `schema` e `logger.info`. Os campos extras existem
+ * porque o tipo real exigiria todos — como nenhum é tocado, stubs jest.fn() bastam. O cast
+ * `as never` na fronteira de serverWillStart isola as duas árvores de tipos do graphql sem
+ * narração de tipo cruzada.
+ */
+function fakeService(schema: unknown) {
+  return {
+    schema,
+    logger: Object.assign(() => undefined, {
+      debug: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    }),
+    cache: { get: jest.fn(), set: jest.fn(), delete: jest.fn() },
+    apollo: {},
+    startedInBackground: false,
+  };
+}
+
+/** Inicia o ciclo via serverWillStart (opcional no tipo do pacote) e valida os handlers. */
+async function startListeners(plugin: ApolloServerPluginLike, schema: unknown): Promise<ShutdownHandlers> {
+  const listeners = (await plugin.serverWillStart!(fakeService(schema) as never)) as unknown as ShutdownHandlers;
+  if (typeof listeners?.drainServer !== 'function' || typeof listeners?.serverWillStop !== 'function') {
+    throw new Error('serverWillStart não devolveu handlers de shutdown (drainServer/serverWillStop)');
+  }
+  return listeners;
+}
+
+/**
+ * Servidor HTTP real JÁ VINCULADO em porta efêmera — no modo externo o chamador (o teste) é dono
+ * do bind e do ciclo de vida (FR-005); o plugin apenas anexa o dispatcher. Substitui o padrão
+ * "pickPort + portIsReachable" da feature 004: a prova é uma requisição real, não sondagem TCP.
+ */
+async function listenServer(): Promise<{ server: http.Server; port: number }> {
+  const server = http.createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+  return { server, port: (server.address() as AddressInfo).port };
+}
+
+/** Encerra o servidor do teste (keep-alives próprios são destruídos para o close completar). */
+async function closeServer(server: http.Server): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
 }
 
 async function connectMcpClient(port: number): Promise<Client> {
@@ -41,239 +104,234 @@ async function connectMcpClient(port: number): Promise<Client> {
 
 /** Nomes de tools via cliente MCP streamable — termômetro de descoberta do lifecycle. */
 async function listToolNames(port: number): Promise<string[]> {
-  // Retry único em erro de conexão: após restart na MESMA porta (cenário SC-003), o pool
-  // keep-alive do fetch global pode reutilizar um socket da sessão anterior que o servidor já
-  // destruiu no shutdown. Clientes MCP reais também reintentam conexões; isso não esconde bug
-  // de descoberta — a segunda tentativa sempre abre socket novo.
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const client = await connectMcpClient(port);
-      try {
-        const { tools } = await client.listTools();
-        return tools.map((tool) => tool.name).sort();
-      } finally {
-        await client.close().catch(() => undefined);
-      }
-    } catch (error) {
-      lastError = error;
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+  const client = await connectMcpClient(port);
+  try {
+    const { tools } = await client.listTools();
+    return tools.map((tool) => tool.name).sort();
+  } finally {
+    await client.close().catch(() => undefined);
   }
-  throw lastError;
 }
 
-/** Prova de ausência/presença de bind TCP na porta (shutdown libera recursos — SC-003). */
-function portIsReachable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1' });
-    socket.on('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.on('error', () => resolve(false));
-  });
-}
-
-describe('apolloMcpPlugin — ciclo de vida (US2, SC-003)', () => {
+describe('apolloMcpPlugin — ciclo de vida (006: servidor do chamador intacto)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('(a) shutdown libera a porta imediatamente e ela é reutilizável no mesmo processo', async () => {
-    const port = pickPort();
-    const handlers = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
+  it('(a) shutdown NÃO toca o servidor do chamador: ele continua vivo e respondendo depois de serverWillStop()', async () => {
+    // Inverte a asserção da feature 004 ("shutdown libera a porta"): no modo externo o encerramento
+    // do plugin nunca fecha nem consome conexões do chamador (FR-005; data-model § 5 invariante 1).
+    const { server, port } = await listenServer();
+    try {
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
 
-    expect(await portIsReachable(port)).toBe(true);
-    await handlers.serverWillStop();
-    expect(await portIsReachable(port)).toBe(false);
+      expect(await listToolNames(port)).not.toHaveLength(0);
+      await handlers.serverWillStop();
 
-    // Reuso imediato (data-model § 3 / contracts G4): novo ciclo na MESMA porta funciona.
-    const restarted = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-    expect(await portIsReachable(port)).toBe(true);
-    await restarted.serverWillStop();
-    expect(await portIsReachable(port)).toBe(false);
+      // Servidor segue vivo após o shutdown do plugin: rota não-MCP e endpoint MCP respondem.
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      expect(res.status).toBe(200);
+      // O servidor permanece no mesmo estado de bind anterior ao shutdown.
+      expect(server.listening).toBe(true);
+    } finally {
+      await closeServer(server);
+    }
   });
 
   it('(b) drainServer/serverWillStop são idempotentes — chamados repetidamente não lançam', async () => {
-    const handlers = await apolloMcpPlugin({ port: pickPort() }).serverWillStart({
-      schema: buildTestSchema(),
-    });
+    const { server, port } = await listenServer();
+    try {
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
 
-    // Repetir cada handler (inclusive na ordem inversa: stop antes do drain) sem exceção.
-    await expect(handlers.drainServer()).resolves.toBeUndefined();
-    await handlers.drainServer();
-    await handlers.drainServer();
-    await expect(handlers.serverWillStop()).resolves.toBeUndefined();
-    await handlers.serverWillStop();
+      // Repetir cada handler (inclusive na ordem inversa: stop antes do drain) sem exceção.
+      await expect(handlers.drainServer()).resolves.toBeUndefined();
+      await handlers.drainServer();
+      await handlers.drainServer();
+      await expect(handlers.serverWillStop()).resolves.toBeUndefined();
+      await handlers.serverWillStop();
+
+      // Idempotência com efeito observável: nada do servidor foi destruído.
+      expect(server.listening).toBe(true);
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'GET' });
+      expect(res.status).toBe(405);
+    } finally {
+      await closeServer(server);
+    }
   });
 
-  it('(c) reinicialização com o mesmo schema produz descoberta idêntica, sem duplicação', async () => {
-    const port = pickPort();
-    const first = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-    const before = await listToolNames(port);
-    expect(before.length).toBeGreaterThan(0);
-    await first.serverWillStop();
+  it('(c) reinicialização em ciclo independente produz descoberta idêntica, sem duplicação', async () => {
+    // A reutilização da MESMA porta (feature 004) não faz mais sentido: cada anexo é um servidor
+    // do chamador. O invariante que sobrevive — stateless por request, nenhuma acumulação de
+    // estado entre ciclos — é provado com dois servidores/ciclos sequenciais sobre o MESMO schema.
+    const first = await listenServer();
+    let handlers: ShutdownHandlers | undefined;
+    try {
+      handlers = await startListeners(apolloMcpPlugin({ httpServer: first.server }), buildTestSchema());
+      const before = await listToolNames(first.port);
+      expect(before.length).toBeGreaterThan(0);
+      await handlers.serverWillStop();
 
-    const second = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-    const after = await listToolNames(port);
+      const second = await listenServer();
+      try {
+        handlers = await startListeners(apolloMcpPlugin({ httpServer: second.server }), buildTestSchema());
+        const after = await listToolNames(second.port);
 
-    // SC-003 parcial: mesmo conjunto, mesma cardinalidade (estado stateless por request/G3).
-    expect(after).toEqual(before);
-    expect(new Set(after).size).toBe(after.length);
-    await second.serverWillStop();
+        // SC herdado: mesmo conjunto, mesma cardinalidade (estado stateless por request).
+        expect(after).toEqual(before);
+        expect(new Set(after).size).toBe(after.length);
+      } finally {
+        await handlers.serverWillStop();
+        await closeServer(second.server);
+      }
+    } finally {
+      if (handlers) await handlers.serverWillStop().catch(() => undefined);
+      await closeServer(first.server);
+    }
   });
 
   it('rotas não-POST em /mcp seguem o transporte de referência: PUT → 405 (G6)', async () => {
-    const port = pickPort();
-    const handlers = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-
+    const { server, port } = await listenServer();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'PUT' });
-      expect(res.status).toBe(405);
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'PUT' });
+        expect(res.status).toBe(405);
+      } finally {
+        await handlers.serverWillStop();
+      }
     } finally {
-      await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('(d/G5) falha interna do transporte vira EXECUTION_ERROR canônico sem vazar internals', async () => {
-    const port = pickPort();
-    const handlers = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-
-    // Simula a falha mais provável em runtime: o transporte rejeitando durante o serve.
-    jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
-      new Error('segredo-interno /Users/alguem/dev/caminho — nunca ao cliente')
-    );
-
+    const { server, port } = await listenServer();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      });
-      expect(res.status).toBe(500);
-      const body = (await res.json()) as { error?: { message?: string } };
-      const message = body.error?.message ?? '';
-      // Envelope canônico de uma linha; mensagem interna substituída por texto genérico.
-      expect(message).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: /);
-      expect(message.includes('\n')).toBe(false);
-      expect(message.includes('segredo-interno')).toBe(false);
-      expect(message.includes('/Users/')).toBe(false);
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
+
+      // Simula a falha mais provável em runtime: o transporte rejeitando durante o serve.
+      jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
+        new Error('segredo-interno /Users/alguem/dev/caminho — nunca ao cliente')
+      );
+      // O listener loga no console (texto canônico sanitizado — G7); aqui é ruído intencional de
+      // teste: o mock silencia a impressão e o restoreAllMocks do afterEach reverte.
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        });
+        expect(res.status).toBe(500);
+        const body = (await res.json()) as { error?: { message?: string } };
+        const message = body.error?.message ?? '';
+        // Envelope canônico de uma linha; mensagem interna substituída por texto genérico.
+        expect(message).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: /);
+        expect(message.includes('\n')).toBe(false);
+        expect(message.includes('segredo-interno')).toBe(false);
+        expect(message.includes('/Users/')).toBe(false);
+      } finally {
+        await handlers.serverWillStop();
+      }
     } finally {
-      await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('(d2/G5) erro já em envelope canônico atravessa sem reescrita (pass-through honesto)', async () => {
-    const port = pickPort();
-    const handlers = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-    const canonical = '[graphql-schema-to-mcp] SCHEMA_ERROR: schema corrompido (detalhe técnico)';
-
-    jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
-      new Error(canonical)
-    );
-
+    const { server, port } = await listenServer();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      });
-      expect(res.status).toBe(500);
-      const body = (await res.json()) as { error?: { message?: string } };
-      // Pass-through: o texto canônico original permanece íntegro para o cliente.
-      expect(body.error?.message).toBe(canonical);
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
+      const canonical = '[graphql-schema-to-mcp] SCHEMA_ERROR: schema corrompido (detalhe técnico)';
+
+      jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
+        new Error(canonical)
+      );
+      // Silencia o log canônico de servidor deste caminho de falha (G7 — texto já sanitizado).
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        });
+        expect(res.status).toBe(500);
+        const body = (await res.json()) as { error?: { message?: string } };
+        // Pass-through: o texto canônico original permanece íntegro para o cliente.
+        expect(body.error?.message).toBe(canonical);
+      } finally {
+        await handlers.serverWillStop();
+      }
     } finally {
-      await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('(d3/G5) rejeição não-Error (valor opaco) também vira EXECUTION_ERROR genérico', async () => {
-    const port = pickPort();
-    const handlers = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
-
-    jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
-      'valor-opaco-sem-contexto'
-    );
-
+    const { server, port } = await listenServer();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      });
-      expect(res.status).toBe(500);
-      const body = (await res.json()) as { error?: { message?: string } };
-      const message = body.error?.message ?? '';
-      expect(message).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: /);
-      expect(message.includes('valor-opaco-sem-contexto')).toBe(false);
+      const handlers = await startListeners(apolloMcpPlugin({ httpServer: server }), buildTestSchema());
+
+      jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest').mockRejectedValue(
+        'valor-opaco-sem-contexto'
+      );
+      // Silencia o log canônico de servidor deste caminho de falha (G7 — texto já sanitizado).
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        });
+        expect(res.status).toBe(500);
+        const body = (await res.json()) as { error?: { message?: string } };
+        const message = body.error?.message ?? '';
+        expect(message).toMatch(/^\[graphql-schema-to-mcp\] EXECUTION_ERROR: /);
+        expect(message.includes('valor-opaco-sem-contexto')).toBe(false);
+      } finally {
+        await handlers.serverWillStop();
+      }
     } finally {
-      await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
-  it('(E1) porta já em uso: segunda instância rejeita com diagnóstico canônico EADDRINUSE', async () => {
-    const port = pickPort();
-    const first = await apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() });
+  it('(e/G4) duas instâncias em servidores distintos mantêm ciclos isolados', async () => {
+    const instanceA = await listenServer();
+    const instanceB = await listenServer();
+    let handlersA: ShutdownHandlers | undefined;
+    let handlersB: ShutdownHandlers | undefined;
 
     try {
-      // Segunda fábrica na MESMA porta (registro duplicado de listeners — caso do analyze F/E1):
-      // falha cedo e legível em vez de startup silenciosamente quebrado.
-      await expect(
-        apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() })
-      ).rejects.toThrow(/\[graphql-schema-to-mcp\] SCHEMA_ERROR: .*(EADDRINUSE|porta)/);
-    } finally {
-      await first.serverWillStop();
-      expect(await portIsReachable(port)).toBe(false);
-    }
-  });
+      handlersA = await startListeners(apolloMcpPlugin({ httpServer: instanceA.server }), buildTestSchema());
+      handlersB = await startListeners(apolloMcpPlugin({ httpServer: instanceB.server }), buildTestSchema());
 
-  it('(f) falha de bind sem código Node ainda produz mensagem canônica sem internals crus', async () => {
-    const port = pickPort();
-
-    // Espia o prototype (qualquer instância HttpServer criada dentro do listener): emite um
-    // erro SEM `code`, exercitando o fallback de diagnóstico da fábrica.
-    const proto = http.Server.prototype as unknown as {
-      listen: (...args: unknown[]) => void;
-    };
-    jest.spyOn(proto, 'listen').mockImplementation(function (this: unknown) {
-      (this as http.Server).emit('error', new Error('falha crua de bind sem code'));
-    });
-
-    await expect(
-      apolloMcpPlugin({ port }).serverWillStart({ schema: buildTestSchema() })
-    ).rejects.toThrow(/\[graphql-schema-to-mcp\] SCHEMA_ERROR: .*falha ao vincular a porta/);
-  });
-
-  it('(e/G4) duas instâncias mantêm ciclos isolados em portas distintas', async () => {
-    const portA = pickPort();
-    const portB = pickPort();
-
-    const instanceA = await apolloMcpPlugin({ port: portA }).serverWillStart({ schema: buildTestSchema() });
-    const instanceB = await apolloMcpPlugin({ port: portB }).serverWillStart({ schema: buildTestSchema() });
-
-    try {
-      expect(await portIsReachable(portA)).toBe(true);
-      expect(await portIsReachable(portB)).toBe(true);
-
-      // Descoberta independente em cada listener (sem estado compartilhado — research D6).
-      const toolsA = await listToolNames(portA);
-      const toolsB = await listToolNames(portB);
+      // Descoberta independente em cada anexo (sem estado compartilhado — research D6).
+      const toolsA = await listToolNames(instanceA.port);
+      const toolsB = await listToolNames(instanceB.port);
       expect(toolsA).toEqual(toolsB);
 
-      // Shutdown de A não afeta B; B continua servindo até seu próprio stop.
-      await instanceA.serverWillStop();
-      expect(await portIsReachable(portA)).toBe(false);
-      const res = await fetch(`http://127.0.0.1:${portB}/mcp`, {
+      // Shutdown de A não afeta B: B continua servindo até seu próprio stop.
+      await handlersA.serverWillStop();
+      const res = await fetch(`http://127.0.0.1:${instanceB.port}/mcp`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       });
       expect(res.status).toBe(200);
     } finally {
-      await instanceB.serverWillStop();
+      if (handlersB) await handlersB.serverWillStop().catch(() => undefined);
+      if (handlersA) await handlersA.serverWillStop().catch(() => undefined);
+      await closeServer(instanceA.server);
+      await closeServer(instanceB.server);
     }
   });
 });
-
-// __APPENDHERE__
