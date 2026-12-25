@@ -14,27 +14,14 @@
  * promise de `serverWillStart`, abortando o startup do Apollo com diagnóstico não-opaco.
  */
 
-import { GraphQLSchema } from 'graphql';
-import { createStructuredError, formatStructuredError } from '../errors';
-import { createMcpListener, type McpHttpListener } from './listener';
-import {
-  validateApolloMcpOptions,
-  type ApolloMcpPluginOptions,
-} from './options';
+import { type ApolloServerPlugin } from '@apollo/server'
+import { GraphQLSchema } from 'graphql'
+import { createStructuredError, formatStructuredError } from '../errors'
+import { createMcpListener, type McpHttpListener } from './listener'
+import { validateApolloMcpOptions, type ApolloMcpPluginOptions, } from './options'
 
 /** Forma estrutural de plugin do Apollo (contracts "Assinatura") — sem dependência do pacote. */
-export interface ApolloServerPluginLike {
-  serverWillStart(service: { schema: GraphQLSchema }): Promise<{
-    drainServer(): Promise<void>;
-    serverWillStop(): Promise<void>;
-  }>;
-}
-
-/** Handlers de shutdown devolvidos ao Apollo no startup (data-model § 2). */
-type ShutdownHandlers = {
-  drainServer(): Promise<void>;
-  serverWillStop(): Promise<void>;
-};
+export type ApolloServerPluginLike = ApolloServerPlugin
 
 function schemaConfigError(message: string): Error {
   return new Error(formatStructuredError(createStructuredError('SCHEMA_ERROR', message)));
@@ -61,7 +48,7 @@ export function apolloMcpPlugin(options?: ApolloMcpPluginOptions): ApolloServerP
   const resolved = validateApolloMcpOptions(options);
 
   return {
-    async serverWillStart(service: { schema: GraphQLSchema }): Promise<ShutdownHandlers> {
+    async serverWillStart(service) {
       const schema = service?.schema;
       if (!(schema instanceof GraphQLSchema)) {
         throw schemaConfigError('schema GraphQL inválido recebido do Apollo Server');
@@ -76,7 +63,7 @@ export function apolloMcpPlugin(options?: ApolloMcpPluginOptions): ApolloServerP
         throw listenError(error, resolved.port);
       }
 
-      console.log(
+      service.logger.info(
         `[apollo-mcp] listener MCP ativo em http://127.0.0.1:${resolved.port}/mcp (stateless)`
       );
 
