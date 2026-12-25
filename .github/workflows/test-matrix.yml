@@ -29,20 +29,25 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Pin GraphQL-JS series and adjust devDependencies
-        run: |
-          npm pkg set dependencies.graphql="^${{ matrix.graphql-series }}"
-          # A suíte nunca importa @apollo/server (guard estático em src/apollo/optin.spec.ts); o peer
-          # pin dele (graphql ^17.1.0) causaria ERESOLVE sob a série 16 — removido apenas nos jobs
-          # que não são da série atual (contracts G-C7).
-          if [ "${{ matrix.graphql-series }}" != "17" ]; then
-            node -e "const p = require('./package.json'); delete p.devDependencies['@apollo/server']; require('fs').writeFileSync('./package.json', JSON.stringify(p, null, 2) + '\n')"
-          fi
+      - name: Pin GraphQL-JS series
+        run: npm pkg set dependencies.graphql="^${{ matrix.graphql-series }}"
 
       - name: Fresh install (no inherited lockfile)
         run: |
           rm -f package-lock.json
-          npm install
+          if [ "${{ matrix.graphql-series }}" != "17" ]; then
+            # @apollo/server is a RUNTIME dependency of this package, but src/ imports it ONLY as
+            # types in src/apollo/plugin.ts (erased at compile time; no test ever loads the package —
+            # pinned by the static guard in src/apollo/optin.spec.ts). Its own peer range
+            # (graphql ^17.1.0) therefore conflicts with a non-16 series pin, while its declarations
+            # are still required to COMPILE the suite (tsc --noEmit + ts-jest diagnostics). On jobs
+            # outside the current series we install with --legacy-peer-deps: no @apollo/server code
+            # executes in these tests, and what is validated here is this library over
+            # graphql@^<series> (contracts G-C7 of feature 003-graphql-16-compat).
+            npm install --legacy-peer-deps
+          else
+            npm install
+          fi
 
       - name: Typecheck
         run: npx tsc --noEmit
