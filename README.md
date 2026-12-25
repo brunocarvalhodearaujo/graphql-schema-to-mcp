@@ -132,10 +132,13 @@ A full runnable version (with a self-verifying client) lives in
 ### Apollo Server (opt-in plugin)
 
 If your app already hosts GraphQL with Apollo Server, you don't have to build the HTTP bridge
-yourself: `apolloMcpPlugin()` registers a **dedicated stateless listener** that serves the MCP
-tools and resources derived from the same schema at `POST /mcp`:
+yourself: `apolloMcpPlugin()` attaches the MCP endpoint (`POST /mcp`, stateless Streamable HTTP) to
+**an `http.Server` that you provide**, serving the tools and resources derived from the same schema
+via `schemaToMcp`. Since feature 006 the plugin no longer opens a dedicated port — creating and
+binding the server is always the caller's responsibility:
 
 ```ts
+import http from 'node:http';
 import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
 import { apolloMcpPlugin, type ApolloMcpContextFactory } from 'graphql-schema-to-mcp';
@@ -144,11 +147,16 @@ import { apolloMcpPlugin, type ApolloMcpContextFactory } from 'graphql-schema-to
 // POST /mcp and returns whatever value should become that request's GraphQL context.
 const buildContext: ApolloMcpContextFactory = (req) => ({ token: req.headers['x-token'] });
 
+// The caller creates AND owns this server: choose its port/host and close it when done —
+// the plugin never binds or closes it for you.
+const mcpServer = http.createServer();
+await new Promise<void>((resolve) => mcpServer.listen(3001, resolve)); // your port of choice
+
 const server = new ApolloServer({
   schema,
   plugins: [
     apolloMcpPlugin({
-      port: 3001, // dedicated MCP listener (default: 3001)
+      httpServer: mcpServer, // REQUIRED — the only way to host the MCP endpoint
       serverName: 'my-app', // name reported by the internal McpServer
       context: buildContext, // optional — omit for pre-feature behavior
       // serverVersion: '1.2.3', // defaults to this package's version
@@ -160,18 +168,38 @@ const { url } = await startStandaloneServer(server, { listen: { port: 4000 } });
 ```
 
 Guarantees (normative contract in
-[`specs/004-apollo-server-plugin/contracts/apollo-plugin.md`](specs/004-apollo-server-plugin/contracts/apollo-plugin.md)):
+[`specs/006-external-httpserver/contracts/external-httpserver-plugin.md`](specs/006-external-httpserver/contracts/external-httpserver-plugin.md),
+G-E1..G-E7; it replaces the serving guarantees of the 004 contract while the feature-005 context
+contract remains fully in force):
 
-- **Opt-in, zero side effects**: constructing the factory without passing it to `plugins` opens no
-  port. Consumers of this library never need Apollo installed — `src/` does not import
-  `@apollo/server` in any form (verified by a static guard test).
-- **Lifecycle owned by Apollo**: the listener starts on `serverWillStart` and is drained/stopped on
-  shutdown — the GraphQL and MCP ports are released together.
+- **Opt-in, zero side effects**: constructing the factory does nothing — every effect starts only at
+  `serverWillStart`. Invalid options (including a stale `{ port }`) throw synchronously at
+  factory-call time with the canonical envelope, before any side effect.
+- **The server stays yours**: the plugin never calls `listen()` or `close()` on your `http.Server` —
+  port, host, TLS and shutdown are exclusively yours. Shutdown is graceful: `drainServer()` resolves
+  only after in-flight `POST /mcp` exchanges complete (accepted requests are never aborted), and the
+  shutdown handlers are idempotent.
+- **Existing routes untouched**: any request whose path isn't exactly `/mcp` is replayed to your
+  server's original `'request'` listeners, in their original order, with the exact pre-attach
+  behavior (unknown paths like `/mcp/x` are not intercepted when a handler exists).
+- **Deterministic duplicate rejection**: attaching a second plugin instance to a server that already
+  has `/mcp` attached aborts that startup with a canonical `SCHEMA_ERROR` (`field=httpServer`) — no
+  double execution, no non-deterministic handler order.
 - **Same mapping, same transport**: every request gets a fresh stateless transport + `McpServer`
-  built by `schemaToMcp`, so discovery has exact parity with the library's mapping rules and
-  invalid input yields the single-line canonical envelope (no stack traces).
+  built by `schemaToMcp`, so discovery has exact parity with the library's mapping rules and invalid
+  input yields the single-line canonical envelope (no stack traces). The behavior of `POST /mcp` is
+  identical to what feature 004 established.
 - **Known limitation**: hot reload of schema changes is not supported — restart the process to pick
   up schema edits (deliberately out of scope for this feature).
+
+> **Breaking change (MAJOR, feature 006)**: the `port` option was removed from the public surface —
+> there is no fallback that opens a port. TypeScript consumers fail at compile time; untyped
+> JavaScript callers passing `{ port }` receive a synchronous canonical `SCHEMA_ERROR`
+> (`field=port`) with an actionable migration message pointing to `httpServer`. Migrate by creating
+> your own `http.Server`, binding it where you want `/mcp` served, and passing it as `httpServer`.
+
+A full runnable version lives in [`examples/apollo-server/`](examples/apollo-server/) — its client
+sends an `x-token` header and asserts the resolver echo (plus a no-header control connection).
 
 ### Per-request context (`context`, feature 005)
 
@@ -187,9 +215,9 @@ HTTP request. Contract in
 - **Isolated across requests**: concurrent requests never share or cross context values; each gets
   its own computed value.
 - **Fail fast, no leakage**: a non-function `context` throws the canonical `SCHEMA_ERROR` envelope
-  (`field=context`) at factory-call time — before any port is opened. If the factory itself fails,
-  clients receive only a fixed-message `EXECUTION_ERROR` envelope; whatever the error carries (tokens
-  are the typical case) is never logged or exposed.
+  (`field=context`) at factory-call time — before anything is attached to your server. If the
+  factory itself fails, clients receive only a fixed-message `EXECUTION_ERROR` envelope; whatever
+  the error carries (tokens are the typical case) is never logged or exposed.
 
 The factory type is exported as `ApolloMcpContextFactory` so TypeScript consumers can type their
 context value precisely.
@@ -206,7 +234,7 @@ The [`examples/`](examples/) directory contains three self-verifying stories —
 | --- | --- | --- |
 | [`quickstart-stdio/`](examples/quickstart-stdio/) | Minimal stdio server; tool discovery + calls (incl. SDL defaults) | `npm run example` |
 | [`express-http/`](examples/express-http/) | Stateless Streamable HTTP MCP server on Express | terminal 1: `npm run example:http:server`<br>terminal 2: `npm run example:http:client` |
-| [`apollo-server/`](examples/apollo-server/) | Apollo Server v6 hosts GraphQL; the opt-in plugin exposes MCP tools/resources on a dedicated port with Apollo-owned lifecycle and per-request `x-token` context echoed by a resolver | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
+| [`apollo-server/`](examples/apollo-server/) | Apollo Server v6 hosts GraphQL; the opt-in plugin attaches MCP tools/resources to a caller-owned `http.Server` with Apollo-owned lifecycle and per-request `x-token` context echoed by a resolver | terminal 1: `npm run example:apollo`<br>terminal 2: `npm run example:apollo:client` |
 
 They compile via `tsconfig.examples.json` (output in `dist-examples/`) and import the library
 directly from `src/`, so no packaging step is needed.
@@ -217,10 +245,13 @@ directly from `src/`, so no packaging step is needed.
   There is no `engines` field; the current dependencies require Node `^22 || ^24 || >=26`.
 - **Language**: TypeScript, compiled to `dist/` (see [Getting started](#getting-started)).
 - **Dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/server`,
-  `@modelcontextprotocol/client`, `zod`.
-- **Dev dependencies**: Jest + ts-jest + TypeScript; `express`, `@modelcontextprotocol/node`
-  (Node transport wrapper) and `@apollo/server` are used by the examples/tests only — never at
-  runtime of the published package.
+  `@modelcontextprotocol/client`, `@modelcontextprotocol/node` (Node Streamable HTTP transport),
+  `zod` and `@apollo/server`. Note: `@apollo/server` is a runtime dependency only for **types** —
+  `src/` imports it exclusively as types in `src/apollo/plugin.ts` (erased at compile time; pinned
+  by the static guard in `src/apollo/optin.spec.ts`), so the published bundle keeps zero value
+  dependency on it. Consumers never need Apollo installed to use the bridge itself.
+- **Dev dependencies**: Jest + ts-jest + TypeScript; `express` is used by the examples/tests only —
+  never at runtime of the published package.
 
 ## GraphQL-JS compatibility
 
@@ -251,7 +282,7 @@ npm install
 | `npm run example`      | Builds examples and runs the stdio quickstart (server + client)  |
 | `npm run example:http:server` | Runs the Express HTTP MCP server (port 3000, override with `PORT`) |
 | `npm run example:http:client` | Runs the HTTP client that verifies the server           |
-| `npm run example:apollo` | Builds examples and runs Apollo Server v6 + the MCP plugin (GraphQL on 4000, MCP on 3001; override with `GRAPHQL_PORT`/`MCP_PORT`) |
+| `npm run example:apollo` | Builds examples and runs Apollo Server v6 + the MCP plugin attached to a caller-owned `http.Server` (GraphQL on 4000, MCP on 3001; override with `GRAPHQL_PORT`/`MCP_PORT`) |
 | `npm run example:apollo:client` | Runs the client that verifies discovery parity, a real call and the per-request `x-token` context echo against the Apollo-hosted schema |
 
 ## Tests

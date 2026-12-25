@@ -4,10 +4,20 @@
   "description": "",
   "author": "Bruno Carvalho de Araujo <brunocarvalhoderaraujo@gmail.com>",
   "license": "ISC",
-  "keywords": [],
+  "keywords": [
+    "graphql",
+    "mcp",
+    "model-context-protocol",
+    "cli",
+    "bridge"
+  ],
   "type": "commonjs",
   "main": "dist/index.js",
   "typings": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "repository": "https://github.com/brunocarvalhodearaujo/graphql-schema-to-mcp",
   "scripts": {
     "test": "jest --runInBand --no-cache --forceExit --coverage",
@@ -20,7 +30,6 @@
     "example:apollo:client": "node dist-examples/examples/apollo-server/client.js"
   },
   "devDependencies": {
-    "@apollo/server": "^6.0.1",
     "@jest/globals": "^30.5.2",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
@@ -32,6 +41,7 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
+    "@apollo/server": "^6.0.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.6.0",

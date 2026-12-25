@@ -1,8 +1,10 @@
 /**
  * Testes do opt-in total (T012 — US3; FR-005/FR-006, US3 cenários 1–2).
- * Fonte de verdade: contracts/apollo-plugin.md G1/G7, data-model.md § 4 e research D2.
+ * Fonte de verdade: contracts/apollo-plugin.md G1/G7, data-model.md § 4 e research D2
+ * (D2 revisada pelo commit 007d3a0 — decisão do mantenedor; ver exceções abaixo).
  * Provas: (a) importar a superfície pública não abre porta nem cria listener;
- * (b) guard estático — nenhum módulo de implementação em src/ importa `@apollo/server`;
+ * (b) guard estático — nenhum módulo de implementação em src/ importa `@apollo/server`
+ *     como valor; única exceção aprovada: import SOMENTE DE TIPO em plugin.ts;
  * (c) a superfície pré-existente (`schemaToMcp`) permanece exportada e funcional.
  */
 
@@ -28,6 +30,17 @@ function listImplementationFiles(dir: string): string[] {
   return files;
 }
 
+/**
+ * Exceções aprovadas ao guard (decisão do mantenedor, commit 007d3a0): `src/apollo/plugin.ts` é o
+ * único módulo de src/ tipado com os tipos públicos do pacote — exclusivamente via import DE TIPO
+ * (`import { type X } from '@apollo/server'`), que o TypeScript apaga em runtime (zero impacto no
+ * bundle published). Qualquer outro uso do pacote em src/ — inclusive como valor — continua
+ * proibido. A lista é fixa: um novo offender falha o teste de forma explícita.
+ */
+const APPROVED_TYPE_ONLY_IMPORTS: Record<string, RegExp> = {
+  'apollo/plugin.ts': /^import\s+\{\s*type\s+[\w\s,]*\}\s+from\s+'@apollo\/server'\s*;?$/m,
+};
+
 describe('US3 — opt-in total, zero breaking change', () => {
   it('(a) importar ../index não cria servidor HTTP nem abre porta (G1)', () => {
     const createServerSpy = jest.spyOn(http, 'createServer');
@@ -44,19 +57,28 @@ describe('US3 — opt-in total, zero breaking change', () => {
     }
   });
 
-  it('(b) nenhum módulo de implementação em src/ importa @apollo/server (D2, guard estático)', () => {
+  it('(b) nenhum módulo de implementação em src/ importa @apollo/server como valor; única exceção: import de tipo aprovado (D2 revisada)', () => {
     const forbidden = /(?:from\s+['"]|require\(\s*['"])@apollo\/server/;
     const offenders: string[] = [];
 
     for (const file of listImplementationFiles(SRC_ROOT)) {
+      const relative = path.relative(SRC_ROOT, file);
       const content = fs.readFileSync(file, 'utf8');
-      if (forbidden.test(content)) {
-        offenders.push(path.relative(SRC_ROOT, file));
-      }
+      if (!forbidden.test(content)) continue;
+
+      // Exceção aprovada: só vale se o uso for exclusivamente import de tipo (padrão explícito).
+      const approvedPattern = APPROVED_TYPE_ONLY_IMPORTS[relative];
+      if (approvedPattern && approvedPattern.test(content)) continue;
+
+      offenders.push(relative);
     }
 
-    // Sanidade do guard: ele realmente varre arquivos (não pode passar com varredura vazia).
+    // Sanidade do guard: ele realmente varre arquivos (não pode passar com varredura vazia) e a
+    // exceção aprovada ainda existe de fato (evita lista de permissões fantasma).
     expect(listImplementationFiles(SRC_ROOT).length).toBeGreaterThan(0);
+    for (const approved of Object.keys(APPROVED_TYPE_ONLY_IMPORTS)) {
+      expect(listImplementationFiles(SRC_ROOT).map((f) => path.relative(SRC_ROOT, f))).toContain(approved);
+    }
     expect(offenders).toEqual([]);
   });
 

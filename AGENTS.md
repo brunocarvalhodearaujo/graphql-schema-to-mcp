@@ -25,10 +25,20 @@ The repository is fully configured and verified green (as of feature 004):
   are exported from the public barrel `src/index.ts`; implementation lives in
   `src/apollo/{options,listener,plugin}.ts`. It exposes the same tools/resources `schemaToMcp()`
   derives from a schema, over a dedicated stateless HTTP listener (`POST /mcp`).
-- **`src/` must never import `@apollo/server`** — not value, not type (research D2 in
-  `specs/004-apollo-server-plugin/`). This is enforced by the static guard in `src/apollo/optin.spec.ts`
-  (scans non-spec `src/**/*.ts`) and is a quickstart exit criterion. The package exists only as a
-  devDependency, used by tests and examples.
+- **`@apollo/server` usage in `src/` is type-only and confined to `src/apollo/plugin.ts`** (rule
+  revised by maintainer decision, commit `007d3a0`; original structural ban was research D2 in
+  `specs/004-apollo-server-plugin/`). The factory return type is the package's `ApolloServerPlugin`
+  via `import { type ApolloServerPlugin }` — erased at compile time, so the published bundle keeps
+  zero value dependency on the package. The static guard in `src/apollo/optin.spec.ts` (scans
+  non-spec `src/**/*.ts`) pins exactly this one exception: any other file importing the package, or
+  a value import anywhere, fails the suite. Never widen the exception list without an explicit
+  maintainer decision.
+- **TS2719 gotcha — never import Apollo types into test files**: `graphql@17` ships two declaration
+  trees (`index.d.ts` for CJS importers, `index.d.mts` for ESM importers) and TypeScript resolves
+  `'graphql'` differently per importer context, producing two unrelated nominal `GraphQLSchema`
+  identities in one program. Test doubles must therefore use local structural shapes with `as never`
+  casts at the `serverWillStart` boundary (see the `fakeService`/`startListeners` helpers in
+  `src/apollo/*.spec.ts`) instead of importing `GraphQLServerContext`.
 - Contract shape: options are validated synchronously at factory call time; schema validation happens
   inside `serverWillStart`; the listener is bare `node:http` with `POST /mcp` only (other methods/paths
   → 405/404); each request gets a fresh stateless transport + `McpServer`; shutdown handlers are

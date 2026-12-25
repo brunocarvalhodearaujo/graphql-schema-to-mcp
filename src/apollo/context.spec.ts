@@ -1,17 +1,20 @@
 /**
  * Testes da opção `context` do apolloMcpPlugin (feature 005 — US1/US2/US3, T005+).
  * Fonte de verdade: contracts/plugin-context.md G-C1..G-C7, data-model.md § 2/§ "Fluxo de
- * dados" e research D1/D2/D6. Nenhum import de `@apollo/server` (restrição estrutural da
- * feature 004 — guard estático em optin.spec.ts): a fábrica é exercitada com o service fake
- * `{ schema }`, exatamente como em plugin.spec.ts.
+ * dados" e research D1/D2/D6. Após a revisão de D2 (commit 007d3a0) o plugin é tipado com
+ * `ApolloServerPlugin` do pacote; estes testes usam imports SOMENTE DE TIPO (apagados em runtime)
+ * e um service fake que satisfaz `GraphQLServerContext`, exatamente como em plugin.spec.ts.
  *
- * Os testes desta fase são escritos ANTES da implementação do listener (TDD vermelho): o tipo
- * `context` existe desde T002, mas o listener ainda ignora `options.context`.
+ * Migração SC-004 (feature 006, T004): as construções `{ port }` viraram `{ httpServer }` com um
+ * servidor real criado E vinculado pelo chamador; TODAS as asserções da feature 005 são preservadas
+ * (T011 valida a paridade final). O contador de POSTs e o resto da régua observável permanecem.
  */
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildSchema, GraphQLSchema } from 'graphql';
-import { apolloMcpPlugin } from './plugin';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { apolloMcpPlugin, type ApolloServerPluginLike } from './plugin';
 
 /** Schema com tools e resources: resolvers ecoam o token vindo do contexto GraphQL. */
 const CONTEXT_SDL = `
@@ -49,10 +52,68 @@ function buildContextSchema(): GraphQLSchema {
   return schema;
 }
 
-/** Portas determinísticas e crescentes (execução sequencial; base distinta da plugin.spec). */
-let nextPort = 35100;
-function pickPort(): number {
-  return ++nextPort;
+/**
+ * Servidor HTTP real JÁ VINCULADO em porta efêmera — no modo externo (006) o chamador é dono do
+ * bind e do ciclo de vida; o plugin apenas anexa. Substitui o pickPort/portIsReachable da feature
+ * 004, mantendo a mesma disciplina de cleanup (closeServer no finally de cada teste).
+ */
+async function listenServer(): Promise<{ server: http.Server; port: number }> {
+  const server = http.createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+  return { server, port: (server.address() as AddressInfo).port };
+}
+
+/** Encerra o servidor do teste (keep-alives próprios são destruídos para o close completar). */
+async function closeServer(server: http.Server): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
+}
+
+/**
+ * Handlers garantidos: o tipo real do pacote declara drainServer/serverWillStop como OPCIONAIS;
+ * a fábrica os devolve sempre — startListeners() pinna a presença em runtime e devolve esta forma
+ * estrutural local (sem importar tipos de `@apollo/server` nos testes: o package expõe DUAS árvores
+ * de declaração — index.d.ts para importadores CJS e index.d.mts para importadores ESM — e cruzar
+ * `GraphQLSchema` entre elas produz identidades nominais distintas, TS2719; ver research D2).
+ */
+type ShutdownHandlers = { drainServer(): Promise<void>; serverWillStop(): Promise<void> };
+
+/**
+ * Service fake estrutural: o plugin lê apenas `schema` e `logger.info`. Os campos extras existem
+ * porque o tipo real exigiria todos — como nenhum é tocado, stubs jest.fn() bastam. O cast
+ * `as never` na fronteira de serverWillStart isola as duas árvores de tipos do graphql sem
+ * narração de tipo cruzada.
+ */
+function fakeService(schema: unknown) {
+  return {
+    schema,
+    logger: Object.assign(() => undefined, {
+      debug: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    }),
+    cache: { get: jest.fn(), set: jest.fn(), delete: jest.fn() },
+    apollo: {},
+    startedInBackground: false,
+  };
+}
+
+/** Inicia o listener via serverWillStart (opcional no tipo do pacote) e valida os handlers. */
+async function startListeners(plugin: ApolloServerPluginLike, schema: unknown): Promise<ShutdownHandlers> {
+  const listeners = (await plugin.serverWillStart!(fakeService(schema) as never)) as unknown as ShutdownHandlers;
+  if (typeof listeners?.drainServer !== 'function' || typeof listeners?.serverWillStop !== 'function') {
+    throw new Error('serverWillStart não devolveu handlers de shutdown (drainServer/serverWillStop)');
+  }
+  return listeners;
 }
 
 /**
@@ -85,10 +146,10 @@ function firstText(res: Awaited<ReturnType<Client['callTool']>>): string {
 
 describe('apolloMcpPlugin — US1: contexto computado por requisição chega às tools (G-C1)', () => {
   it('T005(a): tool derivada de query devolve aos resolvers o valor do cabeçalho da requisição', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const context = jest.fn((req: unknown) => ({ token: (req as { headers?: Record<string, string> }).headers?.['x-token'] }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const { client } = await openContextClient(port, 'abc-123');
@@ -111,16 +172,18 @@ describe('apolloMcpPlugin — US1: contexto computado por requisição chega às
       expect(context.mock.calls.length).toBeGreaterThan(0);
     } finally {
       await handlers.serverWillStop();
+      // Cleanup do servidor do chamador (o plugin nunca o fecha — FR-005; é tarefa do teste).
+      await closeServer(server);
     }
   });
 
   it('T005(b): factory assíncrona funciona igual (research D6 — resultado é aguardado)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const context = jest.fn(async (req: unknown) => ({
       token: `async-${(req as { headers?: Record<string, string> }).headers?.['x-token']}`,
     }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const { client } = await openContextClient(port, 'xyz');
@@ -133,14 +196,15 @@ describe('apolloMcpPlugin — US1: contexto computado por requisição chega às
       }
     } finally {
       await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('T005(c): factory é invocada exatamente uma vez por requisição POST aceita (G-C1, contagem)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const context = jest.fn((req: unknown) => ({ token: String((req as { headers?: Record<string, string> }).headers?.['x-token'] ?? 'sem-header') }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const { client, postCount } = await openContextClient(port, 'contado');
@@ -159,13 +223,14 @@ describe('apolloMcpPlugin — US1: contexto computado por requisição chega às
       }
     } finally {
       await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('T005(d): sem a opção context o comportamento permanece idêntico ao atual (G-C3/FR-001)', async () => {
-    const port = pickPort();
-    const plugin = apolloMcpPlugin({ port }); // SEM context
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const { server, port } = await listenServer();
+    const plugin = apolloMcpPlugin({ httpServer: server }); // SEM context
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const client = new Client({ name: 'no-context-client', version: '0.0.1' });
@@ -181,6 +246,7 @@ describe('apolloMcpPlugin — US1: contexto computado por requisição chega às
       }
     } finally {
       await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 });
@@ -193,10 +259,10 @@ describe('apolloMcpPlugin — US1: contexto computado por requisição chega às
  */
 describe('apolloMcpPlugin — US2: mesmo contexto nas leituras de resources e isolamento entre requisições', () => {
   it('T007(a)+(b): leitura template e enumeração executam resolvers que leem o contexto da troca (quickstart V6)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const context = jest.fn((req: unknown) => ({ token: (req as { headers?: Record<string, string> }).headers?.['x-token'] }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const { client } = await openContextClient(port, 'resource-abc');
@@ -221,14 +287,15 @@ describe('apolloMcpPlugin — US2: mesmo contexto nas leituras de resources e is
       }
     } finally {
       await handlers.serverWillStop();
+      await closeServer(server);
     }
   });
 
   it('T007(c): factory é contada 1x por requisição POST mesmo quando a troca toca tools E resources (G-C1)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const context = jest.fn((req: unknown) => ({ token: String((req as { headers?: Record<string, string> }).headers?.['x-token'] ?? 'sem-header') }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       const { client, postCount } = await openContextClient(port, 'misto');
@@ -251,11 +318,11 @@ describe('apolloMcpPlugin — US2: mesmo contexto nas leituras de resources e is
   });
 
   it('T007(d): N requisições POST concorrentes com headers distintos nunca cruzam contextos (SC-005/G-C2, quickstart V5)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const tokens = Array.from({ length: 5 }, (_, i) => `token-paralelo-${String(i + 1)}`);
     const context = jest.fn((req: unknown) => ({ token: String((req as { headers?: Record<string, string> }).headers?.['x-token'] ?? 'sem-header') }));
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     try {
       // 5 clientes concorrentes — cada conexão/POST computa seu PRÓPRIO contexto.
@@ -286,6 +353,8 @@ describe('apolloMcpPlugin — US2: mesmo contexto nas leituras de resources e is
       }
     } finally {
       await handlers.serverWillStop();
+      // Cleanup do servidor do chamador (o plugin nunca o fecha — FR-005).
+      await closeServer(server);
     }
   });
 });
@@ -299,13 +368,13 @@ describe('apolloMcpPlugin — US2: mesmo contexto nas leituras de resources e is
  */
 describe('apolloMcpPlugin — US3: falha na factory não vaza conteúdo (G-C5/FR-005)', () => {
   it('T009: factory async que rejeita com segredo marcante ⇒ EXECUTION_ERROR canônico de mensagem fixa, sem vazar em resposta nem logs', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const SECRET = 'segredo-marcado-us3';
     const context = jest.fn(async () => {
       throw new Error(SECRET);
     });
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     // Captura de console — o listener loga via console.error no caminho de falha (G-C5).
     const logs: string[] = [];
@@ -339,17 +408,19 @@ describe('apolloMcpPlugin — US3: falha na factory não vaza conteúdo (G-C5/FR
       logSpy.mockRestore();
       errorSpy.mockRestore();
       await handlers.serverWillStop();
+      // Cleanup do servidor do chamador (o plugin nunca o fecha — FR-005).
+      await closeServer(server);
     }
   });
 
   it('T009: factory sync que lança com segredo marcante segue a MESMA regra de não-vazamento (G-C5)', async () => {
-    const port = pickPort();
+    const { server, port } = await listenServer();
     const SECRET = 'segredo-sync-us3';
     const context = jest.fn(() => {
       throw new Error(SECRET);
     });
-    const plugin = apolloMcpPlugin({ port, context });
-    const handlers = await plugin.serverWillStart({ schema: buildContextSchema() });
+    const plugin = apolloMcpPlugin({ httpServer: server, context });
+    const handlers = await startListeners(plugin, buildContextSchema());
 
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -368,6 +439,8 @@ describe('apolloMcpPlugin — US3: falha na factory não vaza conteúdo (G-C5/FR
     } finally {
       errorSpy.mockRestore();
       await handlers.serverWillStop();
+      // Cleanup do servidor do chamador (o plugin nunca o fecha — FR-005).
+      await closeServer(server);
     }
   });
 });

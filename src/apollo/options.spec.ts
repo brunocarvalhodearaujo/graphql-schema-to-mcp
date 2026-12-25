@@ -1,11 +1,18 @@
 /**
- * Testes de validação de opções do plugin Apollo (Fase 2 — pré-requisito de US1/US2).
- * Fonte de verdade: contracts/apollo-plugin.md ("Assinatura") e data-model.md § 1
- * (campos constrangidos `ApolloMcpPluginOptions.port` / `.serverName` / `.serverVersion`).
- * Nenhum import de `@apollo/server` em nenhum arquivo de `src/` (research D2).
+ * Testes de validação de opções do plugin Apollo — contrato 006-external-httpserver.
+ * Fonte de verdade: contracts/external-httpserver-plugin.md ("Assinatura") e data-model.md § 1
+ * (`ApolloMcpPluginOptions.httpServer` OBRIGATÓRIO; remoção de `port`/`DEFAULT_MCP_PORT`;
+ * `ResolvedApolloMcpOptions` adensado), com a ordem determinística de research D5:
+ *   forma do objeto → rejeição explícita de `port` presente → `httpServer` obrigatório e
+ *   instanceof http.Server → serverName/serverVersion/context como hoje.
+ *
+ * ⚠️ TDD vermelho por design (T002): esta suíte falha até T003/T004 — as chamadas usam `as never`
+ * para que a vermelhidade venha das ASSERÇÕES EM TEMPO DE EXECUÇÃO (comportamento), não de erros
+ * de compilação; a rejeição em compile-time do campo tipado é garantia complementar (TS excess-
+ * property check) e não é exercitável no runtime do jest. Nenhum import de `@apollo/server` aqui.
  */
 
-import net from 'node:net';
+import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { apolloMcpPlugin } from './plugin';
@@ -20,6 +27,11 @@ const packageVersion = (
 
 /** Prefixo canônico do envelope visível ao cliente (src/errors.ts). */
 const ENVELOPE_PREFIX = '[graphql-schema-to-mcp] SCHEMA_ERROR:';
+
+/** Servidor HTTP real, JÁ criado e nunca listado — o plugin nunca deve tocar seu ciclo de vida. */
+function makeServer(): http.Server {
+  return http.createServer();
+}
 
 /** Executa `fn` capturando o erro lançado (o helper de validação lança síncrono). */
 function captureThrow(fn: () => unknown): Error {
@@ -42,81 +54,154 @@ function expectCanonicalFieldError(error: unknown, field: string): void {
   expect(message.includes('Error:')).toBe(false);
 }
 
-describe('validateApolloMcpOptions — data-model.md § 1', () => {
-  it('opções ausentes (undefined) ⇒ defaults documentados resolvidos', () => {
-    const resolved = validateApolloMcpOptions(undefined);
-    expect(resolved).toEqual({
-      port: 3001,
-      serverName: 'graphql-schema-to-mcp',
-      serverVersion: packageVersion,
-    });
+describe('validateApolloMcpOptions — httpServer obrigatório (data-model § 1)', () => {
+  it('(a) options ausentes (undefined) ⇒ falha síncrona canônica com field=httpServer', () => {
+    expectCanonicalFieldError(captureThrow(() => validateApolloMcpOptions(undefined)), 'httpServer');
   });
 
-  it('objeto vazio ⇒ mesmos defaults (nenhuma opção é obrigatória)', () => {
-    const resolved = validateApolloMcpOptions({});
-    expect(resolved.port).toBe(3001);
-    expect(resolved.serverName).toBe('graphql-schema-to-mcp');
-    expect(resolved.serverVersion).toBe(packageVersion);
+  it('(a) options nulas ou objeto vazio ⇒ mesma rejeição canônica (nenhum modo de serviço implícito)', () => {
+    expectCanonicalFieldError(captureThrow(() => validateApolloMcpOptions(null)), 'httpServer');
+    expectCanonicalFieldError(captureThrow(() => validateApolloMcpOptions({} as never)), 'httpServer');
   });
 
-  it('valores explícitos válidos são aceitados e resolvidos sem alteração', () => {
-    const resolved = validateApolloMcpOptions({
-      port: 4010,
-      serverName: 'meu-servidor',
-      serverVersion: '9.9.9',
-    });
-    expect(resolved).toEqual({
-      port: 4010,
-      serverName: 'meu-servidor',
-      serverVersion: '9.9.9',
-    });
+  it('(a) factory sem httpServer lança no instante da chamada — antes de qualquer efeito (G1)', () => {
+    const server = makeServer();
+    try {
+      expect(() => apolloMcpPlugin()).toThrow(
+        /\[graphql-schema-to-mcp\] SCHEMA_ERROR:.+\| field=httpServer/
+      );
+      // Evidência de ausência de efeito: nada foi aberto/vinculado por essa chamada.
+      expect(server.listening).toBe(false);
+    } finally {
+      server.close();
+    }
   });
 
-  it('port nos extremos da faixa (1 e 65535) é válida', () => {
-    expect(validateApolloMcpOptions({ port: 1 }).port).toBe(1);
-    expect(validateApolloMcpOptions({ port: 65535 }).port).toBe(65535);
+  it.each<[string, unknown]>([
+    ['string', 'http'],
+    ['objeto plano', {}],
+    ['classe arbitrária (mesmo com listen())', new (class NotAServer {
+      listen(): void {
+        return undefined;
+      }
+    })()],
+    ['número', 8080],
+    ['array', []],
+  ])('httpServer não-instância-de-http.Server (%s) ⇒ rejeição canônica com field=httpServer', (_label, invalidValue) => {
+    expectCanonicalFieldError(
+      captureThrow(() => validateApolloMcpOptions({ httpServer: invalidValue } as never)),
+      'httpServer'
+    );
   });
 
-  it.each([0, -1, 65536, 70000, 1.5, NaN, Infinity, '3001', null, true])(
-    'port inválido (%p) lança envelope canônico SCHEMA_ERROR com field=port',
-    (invalidPort) => {
+  it('httpServer real (criado, nunca listado) é aceitado — o plugin não toca seu ciclo de vida', () => {
+    const server = makeServer();
+    try {
+      const resolved = validateApolloMcpOptions({ httpServer: server } as never);
+      // Snapshot adensado (data-model § 1): só defaults/validação; sem port e sem o servidor.
+      expect(resolved).toEqual({
+        serverName: 'graphql-schema-to-mcp',
+        serverVersion: packageVersion,
+        context: undefined,
+      });
+      expect('port' in resolved).toBe(false);
+      expect('httpServer' in resolved).toBe(false);
+      // Invariante § 5.1/FR-002: validação não vincula nem fecha o servidor do chamador.
+      expect(server.listening).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('validateApolloMcpOptions — remoção determinística de port (FR-006, Q1=opção C)', () => {
+  it('(c) `{ port: 3001 }` explícito em JS sem tipos ⇒ canônico com field=port e mensagem acionável', () => {
+    const error = captureThrow(() => validateApolloMcpOptions({ port: 3001 } as never));
+    expectCanonicalFieldError(error, 'port');
+    // Mensagem de migração: aponta para o campo substituto (nenhum fallback que abra porta).
+    expect(error.message).toContain('httpServer');
+  });
+
+  it('(c) port explícito SEM httpServer válido ⇒ field=port primeiro (ordem de research D5)', () => {
+    // A rejeição de `port` presente antecede a checagem de `httpServer` ausente: o diagnóstico
+    // aponta exatamente onde o consumidor antigo ainda espera o campo.
+    expectCanonicalFieldError(captureThrow(() => validateApolloMcpOptions({ port: 4010 } as never)), 'port');
+  });
+
+  it('any valor para port presente é rejeitado — inclusive tipos que já eram inválidos antes', () => {
+    for (const invalidPort of [0, -1, 65536, 1.5, NaN, Infinity, '3001', null, true]) {
       expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ port: invalidPort as number })),
+        captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), port: invalidPort } as never)),
         'port'
       );
     }
-  );
+  });
+
+  it('`port: undefined` explícito é tratado como AUSENTE (não dispara a rejeição de migração)', () => {
+    // Presença literal da chave com valor undefined não é "uso do campo removido" — o erro canônico
+    // deve apontar httpServer ausente, não port. Pinna a fronteira exata da regra D5(b).
+    expectCanonicalFieldError(
+      captureThrow(() => validateApolloMcpOptions({ httpServer: undefined, port: undefined } as never)),
+      'httpServer'
+    );
+  });
+
+  it('DEFAULT_MCP_PORT não existe mais na superfície pública do módulo', () => {
+    const optionsModule = require('./options') as Record<string, unknown>;
+    expect(optionsModule.DEFAULT_MCP_PORT).toBeUndefined();
+  });
+});
+
+/**
+ * Regressão pinada (T002(d)): as validações de serverName/serverVersion/context permanecem
+ * IDÊNTICAS às das features 004/005 — os casos são reproduzidos aqui byte a byte quanto à
+ * semântica, agora precedidos de httpServer válido conforme a nova ordem de D5 (a checagem do
+ * servidor vem antes; sem ele, field=httpServer mascararia os erros abaixo).
+ */
+describe('validateApolloMcpOptions — regressão serverName/serverVersion/context (004/005)', () => {
+  it('valores explícitos válidos são aceitados e resolvidos sem alteração', () => {
+    const resolved = validateApolloMcpOptions({
+      httpServer: makeServer(),
+      serverName: 'meu-servidor',
+      serverVersion: '9.9.9',
+    } as never);
+    expect(resolved).toEqual({
+      serverName: 'meu-servidor',
+      serverVersion: '9.9.9',
+      context: undefined,
+    });
+  });
 
   it.each([42, null, true, {}])('serverName inválido (%p) lança envelope canônico com field=serverName', (invalidName) => {
     expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ serverName: invalidName as string })),
-        'serverName'
-      );
+      captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), serverName: invalidName } as never)),
+      'serverName'
+    );
   });
 
   it('serverName string vazia é inválida (restrição canônica: não vazia)', () => {
     expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ serverName: '' })),
-        'serverName'
-      );
+      captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), serverName: '' } as never)),
+      'serverName'
+    );
   });
 
   it.each([42, null])('serverVersion inválido (%p) lança envelope canônico com field=serverVersion', (invalidVersion) => {
     expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ serverVersion: invalidVersion as unknown as string })),
-        'serverVersion'
-      );
+      captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), serverVersion: invalidVersion } as never)),
+      'serverVersion'
+    );
   });
 
   it('serverVersion string vazia é inválida (restrição canônica: não vazia)', () => {
     expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ serverVersion: '' })),
-        'serverVersion'
-      );
+      captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), serverVersion: '' } as never)),
+      'serverVersion'
+    );
   });
 
   it.each(['3001', [], 'plugin'])(
-    'opções que não são um objeto simples (%p) lançam envelope canônico',
+    'opções que não são um objeto simples (%p) lançam envelope canônico (ordem D5 — antes de tudo)',
     (invalidOptions) => {
       expectCanonicalFieldError(
         captureThrow(() => validateApolloMcpOptions(invalidOptions as never)),
@@ -124,15 +209,7 @@ describe('validateApolloMcpOptions — data-model.md § 1', () => {
       );
     }
   );
-});
 
-/**
- * Feature 005 US3 (T009 — escritos ANTES da implementação do guard; vermelhos até T010):
- * `context` não-função é rejeitado SÍNCRONAMENTE no instante da chamada com o envelope
- * canônico SCHEMA_ERROR apontando field=context (data-model.md § 2, contracts G-C4,
- * FR-004/SC-003). Reutiliza-se `optionError` do módulo; nenhum code novo em ERROR_CODES.
- */
-describe('validateApolloMcpOptions / apolloMcpPlugin — opção context (005 US3)', () => {
   const invalidContexts: Array<[string, unknown]> = [
     ['string', 'texto'],
     ['objeto vazio', {}],
@@ -142,46 +219,34 @@ describe('validateApolloMcpOptions / apolloMcpPlugin — opção context (005 US
   ];
 
   it.each(invalidContexts)(
-    'context não-função (%s) ⇒ rejeição síncrona canônica SCHEMA_ERROR com field=context',
+    'context não-função (%s) ⇒ rejeição síncrona canônica SCHEMA_ERROR com field=context (005 US3)',
     (_label, invalidContext) => {
       expectCanonicalFieldError(
-        captureThrow(() => validateApolloMcpOptions({ context: invalidContext as never })),
+        captureThrow(() => validateApolloMcpOptions({ httpServer: makeServer(), context: invalidContext } as never)),
         'context'
       );
     }
   );
 
-  it('apolloMcpPlugin lança no instante da chamada — antes de qualquer efeito de rede (G1)', async () => {
-    // Mesma prova de ausência de efeito usada em plugin.spec.ts: a porta escolhida
-    // continua livre para qualquer processo — nada foi aberto antes do throw.
-    const port = 35900 + Math.floor(Math.random() * 200);
+  it('apolloMcpPlugin lança no instante da chamada — antes de qualquer efeito (005 US3/G1)', () => {
+    // Mesma prova de ausência de efeito usada em plugin.spec.ts: nada foi aberto/vinculado antes
+    // do throw, e o servidor do chamador permanece intocado (invariante § 5.1).
+    const server = makeServer();
     try {
-      expect(() => apolloMcpPlugin({ port, context: 'não-função' as never })).toThrow(
+      expect(() => apolloMcpPlugin({ httpServer: server, context: 'não-função' } as never)).toThrow(
         /\[graphql-schema-to-mcp\] SCHEMA_ERROR:.+\| field=context/
       );
-      expect(await portIsReachable(port)).toBe(false);
+      expect(server.listening).toBe(false);
     } finally {
-      // Nada para limpar: nenhuma porta foi aberta (o factory lançou antes de criar listener).
+      server.close();
     }
   });
 
   it('factory válida (function) é aceita e preservada na forma resolvida sem alteração (G-C3)', () => {
     const fn = (): unknown => ({ token: 'ok' });
-    expect(validateApolloMcpOptions({ context: fn }).context).toBe(fn);
+    expect(validateApolloMcpOptions({ httpServer: makeServer(), context: fn } as never).context).toBe(fn);
   });
 });
-
-/** Aguarda a porta aceitar conexões TCP (cópia do padrão de plugin.spec.ts). */
-function portIsReachable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1' });
-    socket.on('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.on('error', () => resolve(false));
-  });
-}
 
 /**
  * Regression guard do caminho até o package.json da raiz: o módulo é carregado em três
@@ -216,7 +281,7 @@ describe('PACKAGE_VERSION — resolução robusta do package.json da raiz', () =
       validateApolloMcpOptions(options?: unknown): { serverVersion: string };
     };
 
-    expect(optionsModule.validateApolloMcpOptions(undefined).serverVersion).toBe('9.8.7-simulado');
+    expect(optionsModule.validateApolloMcpOptions({ httpServer: makeServer() } as never).serverVersion).toBe('9.8.7-simulado');
 
     // A busca deve ter sondado os intermediários (src/apollo, src) e só então a raiz —
     // implementação com salto fixo '../..' chamaria readFileSync uma única vez (raiz).
