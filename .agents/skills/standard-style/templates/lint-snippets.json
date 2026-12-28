@@ -1,0 +1,21 @@
+{
+  "_comment": "Snippet para o package.json do recipe-server — skill `standard-style`. Instale as deps com: npm install -D standard ts-standard (e, só na via ESLint unificado: eslint eslint-config-standard @typescript-eslint/parser @typescript-eslint/eslint-plugin typescript). Adicione os campos abaixo ao package.json existente.",
+  "scripts": {
+    "lint": "standard && ts-standard",
+    "lint:fix": "standard --fix && ts-standard --fix"
+  },
+  "standard": {
+    "ignore": [
+      "dist/**",
+      "src/apollo/schemas/resolvers.d.ts",
+      "junit.xml"
+    ]
+  },
+  "ts-standard": {
+    "project": "./tsconfig.json",
+    "ignore": [
+      "dist/**",
+      "src/apollo/schemas/resolvers.d.ts"
+    ]
+  }
+}
