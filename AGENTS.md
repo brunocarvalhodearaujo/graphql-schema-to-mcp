@@ -2,7 +2,8 @@
 
 GraphQL → MCP bridge. Node.js CommonJS (`"type": "commonjs"`), TypeScript, Jest.
 The MCP implementation is the official `@modelcontextprotocol` 2.x family: `@modelcontextprotocol/server`
-and `@modelcontextprotocol/client` are direct dependencies; the legacy single-package MCP SDK
+and `@modelcontextprotocol/client` are peer dependencies (host app controls the versions; npm
+auto-installs missing peers for consumers); the legacy single-package MCP SDK
 (v1.x) was removed by feature 002. The normative v1→v2 import mapping for this family is
 documented in `specs/002-mcp-sdk-v2-migration/contracts/import-mapping.md`.
 
@@ -14,9 +15,10 @@ The repository is fully configured and verified green (as of feature 004):
   `rootDir: ./src` → `outDir: ./dist`). `tsconfig.examples.json` extends it for the examples tree.
 - `npm run build`, `npm test` (coverage threshold ≥95% enforced globally) and `npm run build:example`
   all pass on the current dependency set.
-- The direct dependency `graphql` is declared as `>=16 <18` (feature `003-graphql-16-compat`):
+- The peer dependency `graphql` is declared as `>=16 <18` (feature `003-graphql-16-compat`):
   minimum series 16, validated series `[16, 17]` — full suite per series in isolated installs via
-  `.github/workflows/test-matrix.yml`. Examples remain pinned to the current series (17) because
+  `.github/workflows/test-matrix.yml` (the workflow pins graphql as a regular dependency and, on
+  non-current-series jobs under `--legacy-peer-deps`, installs the remaining peers explicitly). Examples remain pinned to the current series (17) because
   `tsconfig.examples.json` resolves GraphQL types through `index.d.mts`, which exists only from v17.
 
 ## Apollo integration (feature 004) — opt-in, structural contract

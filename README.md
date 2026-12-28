@@ -244,9 +244,10 @@ directly from `src/`, so no packaging step is needed.
 - **Runtime**: Node.js, CommonJS modules (`"type": "commonjs"` in `package.json`).
   There is no `engines` field; the current dependencies require Node `^22 || ^24 || >=26`.
 - **Language**: TypeScript, compiled to `dist/` (see [Getting started](#getting-started)).
-- **Dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/server`,
+- **Peer dependencies** (`graphql-schema-to-mcp` itself): `graphql`, `@modelcontextprotocol/server`,
   `@modelcontextprotocol/client`, `@modelcontextprotocol/node` (Node Streamable HTTP transport),
-  `zod` and `@apollo/server`. Note: `@apollo/server` is a runtime dependency only for **types** —
+  `zod` and `@apollo/server` — declared under `peerDependencies` so the host app keeps a single
+  shared copy (no duplicate `graphql` instances). Note: `@apollo/server` is only needed for **types** —
   `src/` imports it exclusively as types in `src/apollo/plugin.ts` (erased at compile time; pinned
   by the static guard in `src/apollo/optin.spec.ts`), so the published bundle keeps zero value
   dependency on it. Consumers never need Apollo installed to use the bridge itself.
@@ -255,16 +256,17 @@ directly from `src/`, so no packaging step is needed.
 
 ## GraphQL-JS compatibility
 
-- **Supported range**: `graphql >=16 <18`, declared in the package's `dependencies` field; the
+- **Supported range**: `graphql >=16 <18`, declared in the package's `peerDependencies` field; the
   minimum accepted series is 16.x.
 - **Validated series** (full test suite executed in isolated per-series installs, 100% passing with
   ≥95% coverage): **16** (validated at 16.15.0) and **17** (validated at 17.1.0). The list is
   closed: a new series joins only after validation by the CI matrix
   (`.github/workflows/test-matrix.yml`).
-- Versions **below 16 are not supported**. Note that npm does not reject such an install loudly:
-  measured behavior (npm 11.x) is a successful resolution that may hoist a second, nested graphql copy
-  alongside yours — an out-of-range configuration with no contract guarantee. Align your `graphql` to
-  `>=16 <18` before installing this package. No runtime version check exists.
+- Versions **below 16 are not supported**. Because `graphql` is declared as a peer dependency
+  (`>=16 <18`), an out-of-range install now fails resolution loudly (npm ERESOLVE conflict) instead
+  of silently hoisting a second, nested graphql copy alongside yours — unless the consumer bypasses
+  resolution with `--legacy-peer-deps`, which restores the old silent double-install behavior. Align
+  your `graphql` to `>=16 <18` before installing this package. No runtime version check exists.
 - The runnable **examples** stay pinned to the current series (17): their tsconfig resolves GraphQL
   types through `index.d.mts`, a declaration file that does not exist in graphql@16.
 

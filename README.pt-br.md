@@ -250,9 +250,11 @@ diretamente de `src/`, portanto não é necessário nenhum passo de empacotament
 - **Runtime**: Node.js, módulos CommonJS (`"type": "commonjs"` no `package.json`). Não há campo
   `engines`; as dependências atuais exigem Node `^22 || ^24 || >=26`.
 - **Linguagem**: TypeScript, compilado para `dist/` (veja [Primeiros passos](#primeiros-passos)).
-- **Dependências** (`graphql-schema-to-mcp` em si): `graphql`, `@modelcontextprotocol/server`,
+- **Dependências de peer** (`graphql-schema-to-mcp` em si): `graphql`, `@modelcontextprotocol/server`,
   `@modelcontextprotocol/client`, `@modelcontextprotocol/node` (transporte Node Streamable HTTP),
-  `zod` e `@apollo/server`. Nota: `@apollo/server` é dependência de runtime apenas para **tipos** —
+  `zod` e `@apollo/server` — declaradas em `peerDependencies` para que o app hospedeiro mantenha uma
+  única cópia compartilhada (sem instâncias duplicadas de `graphql`). Nota: `@apollo/server` é
+  necessário apenas para **tipos** —
   `src/` o importa exclusivamente como tipos em `src/apollo/plugin.ts` (apagado em compile-time;
   pinado pelo guard estático em `src/apollo/optin.spec.ts`), então o bundle publicado mantém zero
   dependência de valor dele. Consumidores nunca precisam do Apollo instalado para usar a ponte em
@@ -262,17 +264,18 @@ diretamente de `src/`, portanto não é necessário nenhum passo de empacotament
 
 ## Compatibilidade com GraphQL-JS
 
-- **Faixa suportada**: `graphql >=16 <18`, declarada no campo `dependencies` do pacote; a série
+- **Faixa suportada**: `graphql >=16 <18`, declarada no campo `peerDependencies` do pacote; a série
   mínima aceita é 16.x.
 - **Séries validadas** (suíte completa executada em instalação isolada por série, 100% de aprovação
   com cobertura ≥95%): **16** (validada em 16.15.0) e **17** (validada em 17.1.0). A lista é fechada:
   uma nova série entra apenas após validação pela matriz de CI
   (`.github/workflows/test-matrix.yml`).
-- Versões **anteriores à 16 não são suportadas**. Atenção: o npm não rejeita uma instalação fora da
-  faixa de forma ruidosa — comportamento medido (npm 11.x) é resolução bem-sucedida que pode montar
-  uma segunda cópia aninhada do graphql ao lado da sua, configuração fora da faixa sem garantia de
-  contrato. Alinhe seu `graphql` para `>=16 <18` antes de instalar este pacote. Não existe
-  verificação de versão em runtime.
+- Versões **anteriores à 16 não são suportadas**. Como `graphql` é declarado como dependência de peer
+  (`>=16 <18`), uma instalação fora da faixa agora falha a resolução de forma ruidosa (conflito
+  ERESOLVE do npm) em vez de montar silenciosamente uma segunda cópia aninhada do graphql ao lado da
+  sua — a menos que o consumidor ignore a resolução com `--legacy-peer-deps`, que restaura o
+  comportamento antigo de dupla instalação silenciosa. Alinhe seu `graphql` para `>=16 <18` antes de
+  instalar este pacote. Não existe verificação de versão em runtime.
 - Os **examples** executáveis permanecem pinados na série atual (17): o tsconfig deles resolve os
   tipos do GraphQL via `index.d.mts`, declaração que não existe no graphql@16.
 

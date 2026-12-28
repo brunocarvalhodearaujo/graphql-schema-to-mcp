@@ -36,15 +36,22 @@ jobs:
         run: |
           rm -f package-lock.json
           if [ "${{ matrix.graphql-series }}" != "17" ]; then
-            # @apollo/server is a RUNTIME dependency of this package, but src/ imports it ONLY as
-            # types in src/apollo/plugin.ts (erased at compile time; no test ever loads the package —
-            # pinned by the static guard in src/apollo/optin.spec.ts). Its own peer range
-            # (graphql ^17.1.0) therefore conflicts with a non-16 series pin, while its declarations
-            # are still required to COMPILE the suite (tsc --noEmit + ts-jest diagnostics). On jobs
-            # outside the current series we install with --legacy-peer-deps: no @apollo/server code
-            # executes in these tests, and what is validated here is this library over
-            # graphql@^<series> (contracts G-C7 of feature 003-graphql-16-compat).
+            # The packages src/ needs at runtime and for types (@modelcontextprotocol/server, -client,
+            # -node, zod, and @apollo/server — imported type-only in src/apollo/plugin.ts, pinned by
+            # the static guard in src/apollo/optin.spec.ts) are declared as peerDependencies. On jobs
+            # outside the current series we install with --legacy-peer-deps to bypass @apollo/server's
+            # own graphql ^17.1.0 peer conflicting with the pinned series; that flag ALSO skips peer
+            # auto-install, so the peers are installed explicitly afterwards (graphql is already
+            # pinned as a regular dependency by the step above). No @apollo/server code executes in
+            # these tests — what is validated here is this library over graphql@^<series>
+            # (contracts G-C7 of feature 003-graphql-16-compat).
             npm install --legacy-peer-deps
+            node -e '
+              const { peerDependencies } = require("./package.json");
+              for (const [name, range] of Object.entries(peerDependencies)) {
+                if (name !== "graphql") console.log(`${name}@${range}`);
+              }
+            ' | xargs npm install --legacy-peer-deps --no-save
           else
             npm install
           fi
