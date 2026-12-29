@@ -7,6 +7,8 @@ auto-installs missing peers for consumers); the legacy single-package MCP SDK
 (v1.x) was removed by feature 002. The normative v1→v2 import mapping for this family is
 documented in `specs/002-mcp-sdk-v2-migration/contracts/import-mapping.md`.
 
+**Mandatory rule**: whenever performing any code-modification activity in this project (new features, bug fixes, refactors, or edits to existing logic), load and follow the skill `.agents/skills/standard-style/` — read `SKILL.md` + `REFERENCE.md`, and use the resources under `templates/` and `config/` as needed. Do not skip these steps even for small changes; in case of conflict with `.specify/memory/constitution.md`, the constitution prevails (justify any override explicitly).
+
 ## Current toolchain state
 
 The repository is fully configured and verified green (as of feature 004):
@@ -85,8 +87,12 @@ The repository is fully configured and verified green (as of feature 004):
 - Tests: `npm test` (= `jest --runInBand --no-cache --forceExit --coverage`).
   - Single test: `npx jest src/<file>.spec.ts` or `npx jest -t "<name>"`.
   - Typecheck without emit: `npx tsc --noEmit` (main tree) / `npx tsc -p tsconfig.examples.json --noEmit` (examples).
-- **There is no lint script** and ESLint/Prettier are not configured in the repo — do not invent
-  formatting commands beyond what `.editorconfig` dictates (2 spaces, LF, final newline).
+- Lint: `npm run lint` (= `eslint src`) and `npm run lint:fix` (auto-fix) — Standard Style
+  (JavaScript Standard via the official `eslint-config-standard` ruleset + `typescript-eslint`
+  recommended layer), configured in the flat config `eslint.config.mjs` at the repo root. The suite
+  must be lint-clean; `eslint-disable` overrides require an explanatory comment (constitution
+  Principle V). Do not invent formatting commands beyond what `.editorconfig` dictates (2 spaces,
+  LF, final newline).
 
 ## Jest gotchas (config lives inside `package.json`, no jest.config.* file)
 

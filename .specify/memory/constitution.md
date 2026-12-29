@@ -1,25 +1,22 @@
 <!-- Sync Impact Report — rascunho temporário para revisão humana.
      Este material NÃO é conteúdo governamental; remover antes do commit.
 
-     - Versão: 1.1.0 -> 1.2.0 (MINOR)
-       Racional: acréscimo de regra normativa nova ("Documentação sincronizada
-       com o repositório", a pedido do usuário), que expande materialmente a
-       orientação de trabalho sem remover ou redefinir princípios existentes.
-     - Princípios modificados: nenhum (I, II, III e IV permanecem inalterados).
-     - Seções adicionadas: nenhuma seção nova; o Development Workflow ganhou a
-       regra "Documentação sincronizada com o repositório" (AGENTS.md/README.md
-       devem refletir as alterações do repositório quando fizer sentido).
+     - Versão: 1.2.0 -> 1.3.0 (MINOR)
+       Racional: acréscimo de princípio novo ("Conformidade de código
+       JavaScript/TypeScript — Standard Style", a pedido do usuário), que
+       adiciona regra normativa sem remover ou redefinir princípios existentes.
+     - Princípios modificados: nenhum renomeado; I–IV permanecem inalterados.
+       Novo Princípio V acrescentado.
+     - Seções adicionadas: nenhuma seção nova; o Development Workflow passou a
+       exigir, no gate de revisão pré-merge, verificação de aderência ao
+       Standard Style além das regras já existentes (idioma, TDD,
+       rastreabilidade schema→MCP).
      - Seções removidas: nenhuma.
-     - Gates pré-merge ampliados: novo item (3) exige atualização de
-       AGENTS.md/README.md quando a alteração deixar esses documentos
-       imprecisos ou desatualizados.
+     - Observação de arbitragem: a nova regra define que, em conflito com a
+       constitution, esta prevalece e o desvio deve ser justificado na
+       constitution/plano e documentado na seção de notas da task
+       correspondente — coerente com a cláusula de supremacia da Governance.
      - TODOs pendentes: nenhum (sem placeholders deliberadamente adiados).
-
-     Observação fora do escopo deste documento, registrada para o usuário:
-     hoje AGENTS.md e README.md estão defasados em relação ao estado real do
-     repositório (tsconfig.json existe; dependências @modelcontextprotocol/sdk
-     e zod presentes; recursos de 001-schema-to-mcp implementados). Sincronizar
-     esses arquivos é uma intenção não-governamental diferida — ver Next Actions.
 -->
 
 # graphql-schema-to-mcp Constitution
@@ -54,6 +51,20 @@ O projeto deve começar simples e evoluir sob demanda: nenhuma capacidade além 
 
 Racional: o projeto está em estágio inicial; complexidade prematura aumenta custo de manutenção e superfície de falhas sem benefício proporcional.
 
+### V. Conformidade de Código JavaScript/TypeScript — Standard Style (OBRIGATÓRIO)
+
+Toda implementação em JavaScript ou TypeScript deste projeto DEVE seguir o **Standard Style** (https://standardjs.com/rules), conforme as regras definidas na skill `.agents/skills/standard-style/` do repositório. A aderência vale para arquivos `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts` e `.tsx` em qualquer fase do projeto (`spec → plan → tasks → implementação`), incluindo código gerado por IA e código escrito manualmente, **sem exceções implícitas**.
+
+Regras de enforcement:
+
+- A conformidade é verificada pelas regras definidas na skill (linter `standard` para JS/JSX/MJS/CJS; `ts-standard` ou ESLint + `eslint-config-standard` para TS/TSX), conforme os comandos documentados na própria skill.
+- Nenhum arquivo pode ser aceito em code review se as regras da skill reportarem erros.
+- Preferir correção automática (`standard --fix` / `ts-standard --fix`) a desabilitar qualquer regra; overrides de linter (ex.: `eslint-disable`) exigem comentário explicando o motivo, com referência à constituição ou à task.
+
+Arbitragem de conflito: se uma regra do Standard Style entrar em conflito com uma decisão deste projeto registrada na constitution, **a constitution prevalece** e o desvio DEVE ser explicitamente justificado na constitution ou nos planos, e documentado na seção de notas da task correspondente.
+
+Racional: estilo uniforme reduz ruído em review e diffs, elimina discussões manuais sobre formatação e mantém qualquer ferramenta ou agente (humano ou IA) alinhado a um contrato de estilo verificável por máquina.
+
 ## Additional Constraints
 
 - Runtime alvo: Node.js com módulo CommonJS, conforme `package.json` existente (`"type": "commonjs"`). A versão mínima do runtime deve ser alinhada à versão do SDK de MCP adotado.
@@ -66,7 +77,7 @@ Racional: o projeto está em estágio inicial; complexidade prematura aumenta cu
 - Toda funcionalidade nova DEVE começar com o mapeamento schema→MCP documentado, acompanhado de testes de contrato conforme o Princípio III.
 - Mudanças no SDL que afetem ferramentas expostas devem ser tratadas junto com a atualização das ferramentas correspondentes, no mesmo incremento; melhorias em código legado existentes também passam pelo ciclo TDD antes do merge.
 - **Documentação sincronizada com o repositório**: toda alteração que mude comportamento, toolchain, dependências ou estrutura do projeto DEVE ser refletida em `AGENTS.md` e/ou `README.md`, sempre que fizer sentido para o conteúdo desses documentos; refactors internos sem impacto no comportamento documentado podem dispensar atualização. Documento defasado (descreve estado que não existe mais) deve ser corrigido assim que for identificado, com a mesma disciplina de revisão dos demais artefatos.
-- Gates antes do merge: (1) a suíte de testes passa, evidenciando o ciclo TDD na revisão (testes escritos antes do código); (2) a revisão confirma aderência à constituição — em especial regras de idioma, TDD e rastreabilidade schema→MCP; (3) alterações relevantes foram refletidas em `AGENTS.md`/`README.md` conforme a regra acima.
+- Gates antes do merge: (1) a suíte de testes passa, evidenciando o ciclo TDD na revisão (testes escritos antes do código); (2) a revisão confirma aderência à constituição — em especial regras de idioma, TDD, rastreabilidade schema→MCP e, para código JS/TS, conformidade com o Standard Style (Princípio V: linter da skill sem erros); (3) alterações relevantes foram refletidas em `AGENTS.md`/`README.md` conforme a regra acima.
 
 ## Governance
 
@@ -74,9 +85,9 @@ Esta constituição substitui qualquer outra prática ou convenção de desenvol
 
 - Política de versionamento: MAJOR para remoções ou redefinições incompatíveis de princípios ou regras; MINOR para adição ou expansão material de princípios/seções; PATCH para esclarecimentos, correções de redação e refinamentos sem impacto semântico.
 - A data de última emenda DEVE ser atualizada a cada alteração aprovada; a versão corrente é registrada na linha `Version` abaixo.
-- Revisão de conformidade: todo `plan.md`/`tasks.md` e toda revisão de PR devem verificar aderência aos princípios acima, incluindo evidência de TDD (testes escritos antes da implementação) e atualização da documentação do repositório quando aplicável; violações bloqueiam o merge até correção ou justificativa registrada.
+- Revisão de conformidade: todo `plan.md`/`tasks.md` e toda revisão de PR devem verificar aderência aos princípios acima, incluindo evidência de TDD (testes escritos antes da implementação), atualização da documentação do repositório quando aplicável e, para código JS/TS, verificação de que o linter definido na skill `standard-style` não reporta erros; violações bloqueiam o merge até correção ou justificativa registrada.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.3.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-28
 
 
 ## Regras de Idioma (OBRIGATÓRIO)
