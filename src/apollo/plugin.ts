@@ -27,8 +27,8 @@ import { validateApolloMcpOptions, type ApolloMcpPluginOptions } from './options
 /** Forma pública do plugin (contracts "Assinatura") — tipos do pacote, somente em tempo de compilação. */
 export type ApolloServerPluginLike = ApolloServerPlugin
 
-function schemaConfigError(message: string): Error {
-  return new Error(formatStructuredError(createStructuredError('SCHEMA_ERROR', message)));
+function schemaConfigError (message: string): Error {
+  return new Error(formatStructuredError(createStructuredError('SCHEMA_ERROR', message)))
 }
 
 /**
@@ -37,35 +37,35 @@ function schemaConfigError(message: string): Error {
  * programático incorreto (incluindo o campo removido `port`, rejeitado com mensagem de migração)
  * falha cedo, sem efeitos colaterais, com o envelope canônico único do projeto (SC-003).
  */
-export function apolloMcpPlugin(options?: ApolloMcpPluginOptions): ApolloServerPluginLike {
-  const resolved = validateApolloMcpOptions(options);
+export function apolloMcpPlugin (options?: ApolloMcpPluginOptions): ApolloServerPluginLike {
+  const resolved = validateApolloMcpOptions(options)
 
   // A referência validada ao servidor fica na closure da fábrica (data-model § 1 — não viaja nas
   // options resolvidas). O chamador é dono do ciclo de vida: nada aqui vincula ou fecha o servidor.
-  const httpServer = (options as ApolloMcpPluginOptions).httpServer;
+  const httpServer = (options as ApolloMcpPluginOptions).httpServer
 
   return {
-    async serverWillStart(service) {
-      const schema = service?.schema;
+    async serverWillStart (service) {
+      const schema = service?.schema
       if (!(schema instanceof GraphQLSchema)) {
-        throw schemaConfigError('schema GraphQL inválido recebido do Apollo Server');
+        throw schemaConfigError('schema GraphQL inválido recebido do Apollo Server')
       }
 
       // Anexação (D1): captura+remoção de listeners 'request' → dispatcher único que roteia
       // /mcp e repassa o resto em ordem original. O registro no WeakMap acontece ANTES de qualquer
       // outro efeito; a rejeição da segunda anexação no mesmo servidor é coberta na US1/T006.
-      const attach: McpHttpAttach = createMcpAttach(resolved, schema);
-      attach.attach(httpServer);
+      const attach: McpHttpAttach = createMcpAttach(resolved, schema)
+      attach.attach(httpServer)
 
       // Mensagem de startup sem porta fabricada — o modo externo não tem porta própria (FR-002).
-      service.logger.info('[apollo-mcp] endpoint MCP ativo em POST /mcp no http.Server do chamador (stateless)');
+      service.logger.info('[apollo-mcp] endpoint MCP ativo em POST /mcp no http.Server do chamador (stateless)')
 
       // G4: cada fábrica tem ciclo isolado; handlers idempotentes delegam ao anexo. A forma
       // `{ drainServer, serverWillStop }` permanece estável para o GraphQLServerListener v6.
       return {
-        drainServer: () => attach.drain(),
-        serverWillStop: () => attach.stop(),
-      };
-    },
-  };
+        drainServer: async () => await attach.drain(),
+        serverWillStop: async () => await attach.stop()
+      }
+    }
+  }
 }

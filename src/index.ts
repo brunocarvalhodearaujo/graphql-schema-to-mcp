@@ -12,21 +12,20 @@
  * permanecem implementation detail — mudanças neles não são regidas pelo contrato público.
  */
 
-export { schemaToMcp } from './schema-to-mcp';
-export type { SchemaToMcpOptions } from './schema-to-mcp';
+export { schemaToMcp } from './schema-to-mcp'
+export type { SchemaToMcpOptions } from './schema-to-mcp'
 
 /**
  * Integração opt-in com Apollo Server (feature 004 — contracts/apollo-plugin.md).
  * Superfície ADITIVA e retrocompatível: `schemaToMcp` e os tipos acima permanecem inalterados;
  * nenhum destes exports abre porta nem carrega `@apollo/server` até `serverWillStart` rodar.
  */
-export { apolloMcpPlugin } from './apollo/plugin';
-export type { ApolloServerPluginLike } from './apollo/plugin';
-export type { ApolloMcpPluginOptions } from './apollo/options';
+export { apolloMcpPlugin } from './apollo/plugin'
+export type { ApolloServerPluginLike } from './apollo/plugin'
+export type { ApolloMcpPluginOptions } from './apollo/options'
 
 /**
  * Feature 005 — contexto de requisição no apolloMcpPlugin (aditivo, G-C3): o tipo da factory
  * `context` é exportado para que consumidores TypeScript tipem seu valor de contexto.
  */
-export type { ApolloMcpContextFactory } from './apollo/options';
-
+export type { ApolloMcpContextFactory } from './apollo/options'

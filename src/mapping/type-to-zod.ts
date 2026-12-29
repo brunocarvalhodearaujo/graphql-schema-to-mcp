@@ -22,37 +22,36 @@ import {
   GraphQLSchema,
   GraphQLUnionType,
   getNullableType,
-  valueFromAST,
-} from 'graphql';
-import type { GraphQLArgument, GraphQLInputType } from 'graphql';
-import { z } from 'zod';
-import type { ZodType } from 'zod';
+  valueFromAST
+} from 'graphql'
+import type { GraphQLArgument, GraphQLInputType } from 'graphql'
+import { z } from 'zod'
+import type { ZodType } from 'zod'
 
 /** Ligação entre um argumento/campo de entrada do GraphQL e sua validação zod (data-model §3). */
 export interface ArgumentBinding {
   /** Nome GraphQL do argumento — chave do shape zod da tool. */
-  graphQLName: string;
+  graphQLName: string
   /** true quando o tipo é non-null (`T!`) — sem `.optional()` (FR-004). */
-  isRequired: boolean;
+  isRequired: boolean
   /** Valor JS convertido do default da SDL, quando presente (FR-003). */
-  defaultValue?: unknown;
+  defaultValue?: unknown
   /** Descrição preservada da SDL; para union/interface sintetiza os concretos possíveis. */
-  description?: string;
+  description?: string
   /** Schema zod resultante da conversão recursiva (§4). */
-  zodField: ZodType;
+  zodField: ZodType
 }
 
 /** Estrutura mínima compartilhada por GraphQLArgument e GraphQLInputField. */
-type InputValueSource = GraphQLArgument | GraphQLInputField;
+type InputValueSource = GraphQLArgument | GraphQLInputField
 
 /** Texto descritivo dos tipos concretos de um union/interface (`Thing = Todo | Note`). */
-function abstractMembersText(schema: GraphQLSchema, abstractType: GraphQLUnionType | GraphQLInterfaceType): string {
-  const members =
-    abstractType instanceof GraphQLUnionType
-      ? schema.getPossibleTypes(abstractType).map((t) => t.name)
-      : // Interfaces resolvem implementações via getImplementations (objetos concretos que a implementam).
-        schema.getImplementations(abstractType).objects.map((t) => t.name);
-  return `${abstractType.name} = ${members.join(' | ')}`;
+function abstractMembersText (schema: GraphQLSchema, abstractType: GraphQLUnionType | GraphQLInterfaceType): string {
+  // Interfaces resolvem implementações via getImplementations (objetos concretos que a implementam).
+  const members = abstractType instanceof GraphQLUnionType
+    ? schema.getPossibleTypes(abstractType).map((t) => t.name)
+    : schema.getImplementations(abstractType).objects.map((t) => t.name)
+  return `${abstractType.name} = ${members.join(' | ')}`
 }
 
 /**
@@ -65,37 +64,41 @@ function abstractMembersText(schema: GraphQLSchema, abstractType: GraphQLUnionTy
  * do contrato injetadas por consumidores JS sem tipos — `'literal' in <primitivo>` lançava
  * TypeError e esse caminho nunca é exercido pelos contratos tipados da lib.
  */
-function defaultJSValueOf(value: InputValueSource, schema: GraphQLSchema): unknown {
-  const fromAst = value.astNode?.defaultValue;
-  if (fromAst) return valueFromAST(fromAst, getNullableType(value.type) as GraphQLInputType);
+function defaultJSValueOf (value: InputValueSource): unknown {
+  const fromAst = value.astNode?.defaultValue
+  if (fromAst != null) {
+    return valueFromAST(fromAst, getNullableType(value.type) as GraphQLInputType)
+  }
   // Leitura dual-versione: forma moderna `default: { value }` (graphql-js >=17) com fallback
   // para a forma legada `defaultValue` (graphql-js <=16, valor já coercado).
-  const modern = (value as { default?: { value?: unknown } }).default?.value;
-  if (modern !== undefined) return modern;
-  return (value as { defaultValue?: unknown }).defaultValue;
+  const modern = (value as { default?: { value?: unknown } }).default?.value
+  if (modern !== undefined) {
+    return modern
+  }
+  return (value as { defaultValue?: unknown }).defaultValue
 }
 
 /** Schema zod base de um escalar/enum (§3 e §4 linha enum). */
-function leafSchemaFor(named: GraphQLNamedType): ZodType {
+function leafSchemaFor (named: GraphQLNamedType): ZodType {
   if (named instanceof GraphQLEnumType) {
     // Valores na ordem da SDL; enum vazio é patológico → z.never() rejeita tudo com clareza.
-    const values = named.getValues().map((v) => v.value);
-    return values.length > 0 ? z.enum(values as [string, ...string[]]) : z.never();
+    const values = named.getValues().map((v) => v.value)
+    return values.length > 0 ? z.enum(values as [string, ...string[]]) : z.never()
   }
   switch (named.name) {
     case 'String':
     case 'ID':
       // ID referencia string — decisão própria documentada no §3 do contrato.
-      return z.string();
+      return z.string()
     case 'Int':
-      return z.number().int();
+      return z.number().int()
     case 'Float':
-      return z.number();
+      return z.number()
     case 'Boolean':
-      return z.boolean();
+      return z.boolean()
     default:
       // Escalar customizado sem mapeamento conhecido: conservador (§1/§3 do contrato).
-      return z.unknown().describe(named.name);
+      return z.unknown().describe(named.name)
   }
 }
 
@@ -103,44 +106,44 @@ function leafSchemaFor(named: GraphQLNamedType): ZodType {
  * Converte recursivamente um tipo de entrada. `enclosedNonNull` indica se a posição atual
  * não pode ser nula (envolvida por NonNull) — controla quando aplicar `.nullable()`.
  */
-function inputTypeToZod(
+function inputTypeToZod (
   type: GraphQLInputType,
   enclosedNonNull: boolean,
   schema: GraphQLSchema
 ): ZodType {
   if (type instanceof GraphQLNonNull) {
     // Wrapper non-null: a posição passa a ser obrigatória; o interior herda o resto.
-    return inputTypeToZod(type.ofType, true, schema);
+    return inputTypeToZod(type.ofType, true, schema)
   }
 
   if (type instanceof GraphQLList) {
     // Itens da lista não herdam a nulabilidade externa — cada wrapper decide (§4).
-    const items = inputTypeToZod((type as GraphQLList<GraphQLInputType>).ofType, false, schema);
-    const arr = z.array(items);
-    return enclosedNonNull ? arr : arr.nullable();
+    const items = inputTypeToZod((type as GraphQLList<GraphQLInputType>).ofType, false, schema)
+    const arr = z.array(items)
+    return enclosedNonNull ? arr : arr.nullable()
   }
 
-  const named = type as GraphQLNamedType;
+  const named = type as GraphQLNamedType
 
   if (named instanceof GraphQLInputObjectType) {
     // Campos ordenados deterministicamente; regras internas idênticas às de argumentos.
-    const fields = named.getFields();
-    const shape: Record<string, ZodType> = {};
+    const fields = named.getFields()
+    const shape: Record<string, ZodType> = {}
     for (const key of Object.keys(fields).sort()) {
-      shape[key] = valueToZod(fields[key], schema);
+      shape[key] = valueToZod(fields[key], schema)
     }
-    const obj = z.object(shape);
-    return enclosedNonNull ? obj : obj.nullable();
+    const obj = z.object(shape)
+    return enclosedNonNull ? obj : obj.nullable()
   }
 
   if (named instanceof GraphQLUnionType || named instanceof GraphQLInterfaceType) {
     // Validação estrutural de union/interface não é expressável em zod: unknown + descrição.
     // unknown já é permissivo por definição — não acrescentamos .nullable() aqui.
-    return z.unknown().describe(abstractMembersText(schema, named));
+    return z.unknown().describe(abstractMembersText(schema, named))
   }
 
-  const leaf = leafSchemaFor(named);
-  return enclosedNonNull ? leaf : leaf.nullable();
+  const leaf = leafSchemaFor(named)
+  return enclosedNonNull ? leaf : leaf.nullable()
 }
 
 /**
@@ -148,21 +151,23 @@ function inputTypeToZod(
  * incluindo os modificadores de raiz: `.default(...)` quando há default na SDL e
  * `.optional()` quando o valor pode ser omitido (§4 linha defaults / FR-004).
  */
-function valueToZod(value: InputValueSource, schema: GraphQLSchema): ZodType {
-  const required = value.type instanceof GraphQLNonNull;
+function valueToZod (value: InputValueSource, schema: GraphQLSchema): ZodType {
+  const required = value.type instanceof GraphQLNonNull
   // Posição raiz com nulabilidade controlada pelos modificadores abaixo.
-  let zodField = inputTypeToZod(value.type, false, schema);
+  const zodField = inputTypeToZod(value.type, false, schema)
 
-  if (required) return zodField; // Non-null: nunca opcional (defaults em non-null são inválidos na SDL).
+  if (required) {
+    return zodField // Non-null: nunca opcional (defaults em non-null são inválidos na SDL).
+  }
 
-  const defaultValue = defaultJSValueOf(value, schema);
+  const defaultValue = defaultJSValueOf(value)
   if (defaultValue !== undefined) {
     // Default presente (AST canônico ou programático) → .default(valor); ausente vira o default no parse.
-    return zodField.default(defaultValue);
+    return zodField.default(defaultValue)
   }
 
   // Omitível: opcional + aceita null explícito (tipo nullable no GraphQL).
-  return zodField.optional();
+  return zodField.optional()
 }
 
 /**
@@ -170,17 +175,17 @@ function valueToZod(value: InputValueSource, schema: GraphQLSchema): ZodType {
  * preservados da SDL (data-model §3; FR-003/FR-004). `schema` é necessário para resolver os
  * concretos de unions/interfaces e manter o mapeamento determinístico (Princípio I).
  */
-export function argumentToBinding(value: InputValueSource, schema: GraphQLSchema): ArgumentBinding {
-  const isRequired = value.type instanceof GraphQLNonNull;
+export function argumentToBinding (value: InputValueSource, schema: GraphQLSchema): ArgumentBinding {
+  const isRequired = value.type instanceof GraphQLNonNull
 
   // defaultValue: valor JS do default (AST canônico ou programático; undefined quando ausente).
-  const defaultValue = defaultJSValueOf(value, schema);
+  const defaultValue = defaultJSValueOf(value)
 
   // description: preserva a SDL; para union/interface sintetiza os concretos possíveis (§4).
-  let description = value.description ?? undefined;
-  const rootNamed = getNullableType(value.type);
+  let description = value.description ?? undefined
+  const rootNamed = getNullableType(value.type)
   if (rootNamed instanceof GraphQLUnionType || rootNamed instanceof GraphQLInterfaceType) {
-    description = description ?? abstractMembersText(schema, rootNamed);
+    description = description ?? abstractMembersText(schema, rootNamed)
   }
 
   return {
@@ -188,6 +193,6 @@ export function argumentToBinding(value: InputValueSource, schema: GraphQLSchema
     isRequired,
     ...(defaultValue !== undefined ? { defaultValue } : {}),
     ...(description !== undefined ? { description } : {}),
-    zodField: valueToZod(value, schema),
-  };
+    zodField: valueToZod(value, schema)
+  }
 }

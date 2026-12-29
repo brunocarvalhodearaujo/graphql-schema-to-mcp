@@ -21,41 +21,41 @@ import {
   GraphQLInterfaceType,
   GraphQLObjectType,
   GraphQLSchema,
-  GraphQLUnionType,
-} from 'graphql';
-import type { GraphQLNamedType } from 'graphql';
-import { compareAlphabetically } from './naming';
+  GraphQLUnionType
+} from 'graphql'
+import type { GraphQLNamedType } from 'graphql'
+import { compareAlphabetically } from './naming'
 
 /** One object-type field line of the overview. `type` is the SDL representation (`ID!`, `[String!]`). */
 export interface FieldOverview {
-  name: string;
-  type: string;
-  description?: string;
+  name: string
+  type: string
+  description?: string
 }
 
 /** One enum value line (§7 "valores concretos para enums"). */
 export interface EnumValueOverview {
-  name: string;
-  description?: string;
+  name: string
+  description?: string
 }
 
 /** Discriminated union of catalog entries (data-model TypeDescriptor.resourceEntry). */
 export type CatalogEntry =
-  | { name: string; kind: 'OBJECT'; description?: string; fields: FieldOverview[] }
-  | { name: string; kind: 'ENUM'; description?: string; values: EnumValueOverview[] }
-  | { name: string; kind: 'UNION'; description?: string; members: string[] }
-  | { name: string; kind: 'INTERFACE'; description?: string; implementations: string[] };
+  | { name: string, kind: 'OBJECT', description?: string, fields: FieldOverview[] }
+  | { name: string, kind: 'ENUM', description?: string, values: EnumValueOverview[] }
+  | { name: string, kind: 'UNION', description?: string, members: string[] }
+  | { name: string, kind: 'INTERFACE', description?: string, implementations: string[] }
 
 /** Adds `description` to an entry object only when the SDL provided one (no null/undefined keys). */
-function maybeDescription(description: string | null | undefined): { description?: string } {
-  return description == null ? {} : { description };
+function maybeDescription (description: string | null | undefined): { description?: string } {
+  return description == null ? {} : { description }
 }
 
 /** Alphabetically sorted concrete member names of a union/interface (§7 resolution). */
-function sortedConcreteNames(schema: GraphQLSchema, type: GraphQLUnionType | GraphQLInterfaceType): string[] {
+function sortedConcreteNames (schema: GraphQLSchema, type: GraphQLUnionType | GraphQLInterfaceType): string[] {
   const concrete =
-    type instanceof GraphQLUnionType ? schema.getPossibleTypes(type) : schema.getImplementations(type).objects;
-  return [...concrete].sort((a, b) => compareAlphabetically(a.name, b.name)).map((member) => member.name);
+    type instanceof GraphQLUnionType ? schema.getPossibleTypes(type) : schema.getImplementations(type).objects
+  return [...concrete].sort((a, b) => compareAlphabetically(a.name, b.name)).map((member) => member.name)
 }
 
 /**
@@ -63,33 +63,32 @@ function sortedConcreteNames(schema: GraphQLSchema, type: GraphQLUnionType | Gra
  * `undefined` for types outside the catalog scope (scalars, input objects) — callers
  * filter by this result instead of duplicating kind checks.
  */
-export function describeType(type: GraphQLNamedType, schema: GraphQLSchema): CatalogEntry | undefined {
+export function describeType (type: GraphQLNamedType, schema: GraphQLSchema): CatalogEntry | undefined {
   if (type instanceof GraphQLObjectType) {
     const fields = Object.keys(type.getFields())
       .sort(compareAlphabetically)
       .map((fieldName) => {
-        const field = type.getFields()[fieldName];
-        return { name: fieldName, type: field.type.toString(), ...maybeDescription(field.description) };
-      });
-    return { name: type.name, kind: 'OBJECT', fields, ...maybeDescription(type.description) };
+        const field = type.getFields()[fieldName]
+        return { name: fieldName, type: field.type.toString(), ...maybeDescription(field.description) }
+      })
+    return { name: type.name, kind: 'OBJECT', fields, ...maybeDescription(type.description) }
   }
 
   if (type instanceof GraphQLEnumType) {
     // Declaration order on purpose: getValues() preserves the canonical GraphQL order.
-    const values = type.getValues().map((value) => ({ name: value.name, ...maybeDescription(value.description) }));
-    return { name: type.name, kind: 'ENUM', values, ...maybeDescription(type.description) };
+    const values = type.getValues().map((value) => ({ name: value.name, ...maybeDescription(value.description) }))
+    return { name: type.name, kind: 'ENUM', values, ...maybeDescription(type.description) }
   }
 
   if (type instanceof GraphQLUnionType || type instanceof GraphQLInterfaceType) {
-    const members = sortedConcreteNames(schema, type);
-    const base =
-      type instanceof GraphQLUnionType
-        ? { name: type.name, kind: 'UNION' as const, members }
-        : { name: type.name, kind: 'INTERFACE' as const, implementations: members };
-    return { ...base, ...maybeDescription(type.description) };
+    const members = sortedConcreteNames(schema, type)
+    const base = type instanceof GraphQLUnionType
+      ? { name: type.name, kind: 'UNION' as const, members }
+      : { name: type.name, kind: 'INTERFACE' as const, implementations: members }
+    return { ...base, ...maybeDescription(type.description) }
   }
 
   // SCALAR / INPUT_OBJECT (and anything else graphql-js can put in a typeMap): outside the
   // catalog scope — documented exclusion above.
-  return undefined;
+  return undefined
 }

@@ -13,53 +13,55 @@ export const ERROR_CODES = [
   'INVALID_INPUT',
   'SCHEMA_ERROR',
   'EXECUTION_ERROR',
-  'REGISTRATION_CONFLICT',
-] as const;
+  'REGISTRATION_CONFLICT'
+] as const
 
-export type StructuredErrorCode = (typeof ERROR_CODES)[number];
+export type StructuredErrorCode = (typeof ERROR_CODES)[number]
 
 /** Erro estruturado propagado ao cliente MCP — sem internals do processo. */
 export interface StructuredError {
-  code: StructuredErrorCode;
-  message: string;
+  code: StructuredErrorCode
+  message: string
   /** Apenas informação segura para o cliente (ex.: nome do campo inválido). */
-  details?: Record<string, unknown>;
+  details?: Record<string, unknown>
 }
 
-function assertErrorCode(code: unknown): asserts code is StructuredErrorCode {
+function assertErrorCode (code: unknown): asserts code is StructuredErrorCode {
   if (!ERROR_CODES.includes(code as StructuredErrorCode)) {
     // Erro de desenvolvedor no servidor (nunca chega ao cliente — ver regra 3 do contrato).
-    throw new Error(`Código de erro desconhecido em createStructuredError: ${String(code)}`);
+    throw new Error(`Código de erro desconhecido em createStructuredError: ${String(code)}`)
   }
 }
 
 /** Cria um StructuredError validado contra o enum fechado. */
-export function createStructuredError(
+export function createStructuredError (
   code: StructuredErrorCode,
   message: string,
   details?: Record<string, unknown>
 ): StructuredError {
-  assertErrorCode(code);
-  const err: StructuredError = { code, message };
-  if (details !== undefined) err.details = details;
-  return Object.freeze(err);
+  assertErrorCode(code)
+  const err: StructuredError = { code, message }
+  if (details !== undefined) {
+    err.details = details
+  }
+  return Object.freeze(err)
 }
 
 /** Colapsa quebras de linha internas — o output visível é sempre uma única linha. */
-function oneLine(text: string): string {
-  return text.replace(/[\r\n]+/g, ' ').trim();
+function oneLine (text: string): string {
+  return text.replace(/[\r\n]+/g, ' ').trim()
 }
 
 /**
  * Formata para o envelope canônico `[graphql-schema-to-mcp] <CODE>: <mensagem> | field=<campo>`.
  * Regra de segurança: somente `details.field` (quando string) é exposto do objeto details.
  */
-export function formatStructuredError(err: StructuredError): string {
-  assertErrorCode(err.code);
-  const base = `[graphql-schema-to-mcp] ${err.code}: ${oneLine(err.message)}`;
-  const field = err.details?.field;
+export function formatStructuredError (err: StructuredError): string {
+  assertErrorCode(err.code)
+  const base = `[graphql-schema-to-mcp] ${err.code}: ${oneLine(err.message)}`
+  const field = err.details?.field
   if (typeof field === 'string' && field.length > 0) {
-    return `${base} | field=${oneLine(field)}`;
+    return `${base} | field=${oneLine(field)}`
   }
-  return base;
+  return base
 }

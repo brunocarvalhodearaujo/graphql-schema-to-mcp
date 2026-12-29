@@ -19,20 +19,20 @@
  * entram na US3/T010.
  */
 
-import http from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { McpServer } from '@modelcontextprotocol/server';
-import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
-import type { GraphQLSchema } from 'graphql';
-import { schemaToMcp } from '../schema-to-mcp';
-import { createStructuredError, formatStructuredError } from '../errors';
-import type { ResolvedApolloMcpOptions } from './options';
+import http from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { McpServer } from '@modelcontextprotocol/server'
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
+import type { GraphQLSchema } from 'graphql'
+import { schemaToMcp } from '../schema-to-mcp'
+import { createStructuredError, formatStructuredError } from '../errors'
+import type { ResolvedApolloMcpOptions } from './options'
 
 /** Caminho único do endpoint MCP (contracts G6 — mudança nisso é MAJOR). */
-export const MCP_ENDPOINT_PATH = '/mcp';
+export const MCP_ENDPOINT_PATH = '/mcp'
 
 /** Prefixo do envelope canônico usado para decidir o que pode ser exposto ao cliente. */
-const CANONICAL_PREFIX = '[graphql-schema-to-mcp]';
+const CANONICAL_PREFIX = '[graphql-schema-to-mcp]'
 
 /**
  * Registro de anexo por servidor (data-model.md § 2). `listeners` são os listeners originais
@@ -40,7 +40,7 @@ const CANONICAL_PREFIX = '[graphql-schema-to-mcp]';
  * Não são restaurados no stop (D4 — a fragilidade justifica; o dispatcher permanece instalado).
  */
 export interface AttachRecord {
-  listeners: Array<http.RequestListener>;
+  listeners: http.RequestListener[]
 }
 
 /**
@@ -49,30 +49,32 @@ export interface AttachRecord {
  * `serverWillStart` pela fábrica (US1/T006) — aqui apenas se registra a instância que anexou,
  * ANTES de qualquer outro efeito da anexação.
  */
-const attachedServers = new WeakMap<http.Server, AttachRecord>();
+const attachedServers = new WeakMap<http.Server, AttachRecord>()
 
 /** Envelope canônico como texto visível ao cliente (regra de segurança do contrato). */
-function canonicalMessage(code: 'INVALID_INPUT' | 'EXECUTION_ERROR', message: string): string {
-  return formatStructuredError(createStructuredError(code, message));
+function canonicalMessage (code: 'INVALID_INPUT' | 'EXECUTION_ERROR', message: string): string {
+  return formatStructuredError(createStructuredError(code, message))
 }
 
 /** Responde um erro JSON-RPC em uma única linha estruturada, se os cabeçalhos ainda não foram enviados. */
-function sendJsonRpcError(res: ServerResponse, status: number, visibleMessage: string): void {
-  if (res.headersSent) return;
-  res.writeHead(status, { 'content-type': 'application/json' });
+function sendJsonRpcError (res: ServerResponse, status: number, visibleMessage: string): void {
+  if (res.headersSent) {
+    return
+  }
+  res.writeHead(status, { 'content-type': 'application/json' })
   res.end(
     JSON.stringify({
       jsonrpc: '2.0',
-      error: { code: -32603, message: visibleMessage },
+      error: { code: -32603, message: visibleMessage }
     })
-  );
+  )
 }
 
 /** Lê o corpo da requisição como Buffer único (vazio ⇒ `undefined`, sem sessão). */
-async function readBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
+async function readBody (req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks)
 }
 
 /**
@@ -83,48 +85,48 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
  * McpServer populado via `schemaToMcp({ schema, mcpServer, contextValue })` → conexão →
  * `transport.handleRequest`. Erros seguem o envelope canônico (G5 — internals nunca vazam).
  */
-export function createMcpRequestHandler(
+export function createMcpRequestHandler (
   options: ResolvedApolloMcpOptions,
   schema: GraphQLSchema
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async function handleMcpRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const pathname = (req.url ?? '/').split('?')[0];
+  return async function handleMcpRequest (req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const pathname = (req.url ?? '/').split('?')[0]
 
     if (pathname !== MCP_ENDPOINT_PATH) {
       // Caminho desconhecido: não existe endpoint MCP além de /mcp (G6).
-      res.writeHead(404);
-      res.end();
-      return;
+      res.writeHead(404)
+      res.end()
+      return
     }
 
     if (req.method === 'GET' || req.method === 'DELETE') {
       // Stateless: sem sessão não há stream SSE — 405 conforme o transporte de referência.
-      res.writeHead(405);
-      res.end();
-      return;
+      res.writeHead(405)
+      res.end()
+      return
     }
 
     if (req.method !== 'POST') {
-      res.writeHead(405);
-      res.end();
-      return;
+      res.writeHead(405)
+      res.end()
+      return
     }
 
     try {
-      const body = await readBody(req);
+      const body = await readBody(req)
 
       // JSON malformado nunca chega ao transporte: erro estruturado canônico direto (SC-004).
-      let parsedBody: unknown;
+      let parsedBody: unknown
       if (body.length > 0) {
         try {
-          parsedBody = JSON.parse(body.toString('utf8'));
+          parsedBody = JSON.parse(body.toString('utf8'))
         } catch {
           sendJsonRpcError(
             res,
             400,
             canonicalMessage('INVALID_INPUT', 'corpo da requisição MCP não é um JSON válido')
-          );
-          return;
+          )
+          return
         }
       }
 
@@ -134,16 +136,16 @@ export function createMcpRequestHandler(
       // (aguardado: cobre valor síncrono e Promise) fica na closure deste request e viaja para os
       // resolvers através do schemaToMcp existente: isolamento estrutural entre requisições
       // concorrentes (G-C2) e zero recomputação por operação/artefato (G-C1). Omissão ⇒ undefined.
-      let contextValue: unknown;
-      if (options.context) {
+      let contextValue: unknown
+      if (options.context != null) {
         try {
-          contextValue = await options.context(req);
+          contextValue = await options.context(req)
         } catch {
           // G-C5/FR-005: a falha da factory — sync ou async, qualquer conteúdo que ela carregue
           // (tokens são o caso de uso típico) — nunca chega ao cliente nem aos logs. O envelope
           // canônico abaixo usa mensagem FIXA e determinística; como começa com o prefixo canônico,
           // o catch externo o repassa verbatim sem qualquer internals adicionais.
-          throw new Error(canonicalMessage('EXECUTION_ERROR', 'falha ao computar o contexto da requisição MCP'));
+          throw new Error(canonicalMessage('EXECUTION_ERROR', 'falha ao computar o contexto da requisição MCP'))
         }
       }
 
@@ -151,32 +153,32 @@ export function createMcpRequestHandler(
       // fechados quando a resposta termina — nenhum estado entre requests.
       const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
-        enableJsonResponse: true,
-      });
+        enableJsonResponse: true
+      })
 
       res.on('close', () => {
-        void transport.close();
-      });
+        void transport.close()
+      })
 
       const mcpServer = new McpServer({
         name: options.serverName,
-        version: options.serverVersion,
-      });
+        version: options.serverVersion
+      })
       // Reutilização integral do mapeamento (G2): nenhuma regra própria de schema→MCP.
-      schemaToMcp({ schema, mcpServer, contextValue });
+      schemaToMcp({ schema, mcpServer, contextValue })
 
-      await mcpServer.connect(transport);
-      await transport.handleRequest(req, res, parsedBody);
+      await mcpServer.connect(transport)
+      await transport.handleRequest(req, res, parsedBody)
     } catch (error) {
       // G5: só texto canônico (ou mensagem genérica) chega ao cliente — internals nunca vazam.
-      const raw = error instanceof Error ? error.message : String(error);
+      const raw = error instanceof Error ? error.message : String(error)
       const visibleMessage = raw.startsWith(CANONICAL_PREFIX)
         ? raw
-        : canonicalMessage('EXECUTION_ERROR', 'falha interna ao processar a requisição MCP');
-      console.error('[apollo-mcp] falha ao processar request MCP:', visibleMessage);
-      sendJsonRpcError(res, 500, visibleMessage);
+        : canonicalMessage('EXECUTION_ERROR', 'falha interna ao processar a requisição MCP')
+      console.error('[apollo-mcp] falha ao processar request MCP:', visibleMessage)
+      sendJsonRpcError(res, 500, visibleMessage)
     }
-  };
+  }
 }
 
 /** Anexo MCP instalado em UM servidor externo (superfície consumida pela fábrica em plugin.ts). */
@@ -188,11 +190,11 @@ export interface McpHttpAttach {
    * outro efeito (data-model § 2; contracts G-E3 parcialmente — duplicatas são rejeitadas na US1/T006).
    * Nunca vincula nem fecha o servidor do chamador (data-model § 5 invariante 1).
    */
-  attach(server: http.Server): void;
+  attach: (server: http.Server) => void
   /** Encerramento gracioso do endpoint. Semântica completa (contador `inFlight` + recusa de novas POSTs) na US3/T010 — D3. */
-  drain(): Promise<void>;
+  drain: () => Promise<void>
   /** Fim do ciclo da instância. Idempotente; remove o registro do WeakMap ao concluir (D2/D4). Semântica completa na US3/T010. */
-  stop(): Promise<void>;
+  stop: () => Promise<void>
 }
 
 /**
@@ -200,16 +202,16 @@ export interface McpHttpAttach {
  * dispatcher acontece exclusivamente em `attach(server)` — nada toca o servidor antes disso
  * (G1: chamadas da fábrica sem registro não têm efeito colateral algum).
  */
-export function createMcpAttach(
+export function createMcpAttach (
   options: ResolvedApolloMcpOptions,
   schema: GraphQLSchema
 ): McpHttpAttach {
-  const handleMcpRequest = createMcpRequestHandler(options, schema);
+  const handleMcpRequest = createMcpRequestHandler(options, schema)
 
   // Referências ligadas na primeira chamada de attach() (o servidor só é conhecido ali).
-  let serverRef: http.Server | undefined;
-  let capturedListeners: Array<http.RequestListener> = [];
-  let attached = false;
+  let serverRef: http.Server | undefined
+  let capturedListeners: http.RequestListener[] = []
+  let attached = false
 
   /**
    * Dispatcher único do servidor anexado (D1): pathname exatamente `/mcp` ⇒ handler MCP; demais
@@ -218,32 +220,34 @@ export function createMcpAttach(
    * requisição cai no vácuo exatamente como o Node puro faria antes da anexação (data-model § 5
    * invariante 2) — nenhuma supressão silenciosa.
    */
-  function dispatcher(req: IncomingMessage, res: ServerResponse): void {
-    const pathname = (req.url ?? '/').split('?')[0];
+  function dispatcher (req: IncomingMessage, res: ServerResponse): void {
+    const pathname = (req.url ?? '/').split('?')[0]
     if (pathname === MCP_ENDPOINT_PATH) {
-      void handleMcpRequest(req, res);
-      return;
+      void handleMcpRequest(req, res)
+      return
     }
     for (const listener of capturedListeners) {
-      listener.call(serverRef, req, res);
+      listener.call(serverRef, req, res)
     }
   }
 
-  function attach(server: http.Server): void {
-    if (attached) return; // idempotência defensiva por servidor; duplicatas cross-instância são rejeitadas na fábrica (T006)
-    serverRef = server;
+  function attach (server: http.Server): void {
+    if (attached) {
+      return // idempotência defensiva por servidor; duplicatas cross-instância são rejeitadas na fábrica (T006)
+    }
+    serverRef = server
 
     // Captura ANTES de instalar qualquer coisa e instala o dispatcher único no lugar dos
     // listeners existentes (D1): evita ERR_STREAM_ALREADY_WRITTEN entre listeners concorrentes.
-    capturedListeners = server.listeners('request') as Array<http.RequestListener>;
+    capturedListeners = server.listeners('request') as http.RequestListener[]
     for (const listener of capturedListeners) {
-      server.removeListener('request', listener);
+      server.removeListener('request', listener)
     }
-    server.on('request', dispatcher);
+    server.on('request', dispatcher)
 
     // Registro no WeakMap ANTES de qualquer outro efeito da anexação (D2; data-model § 2).
-    attachedServers.set(server, { listeners: capturedListeners });
-    attached = true;
+    attachedServers.set(server, { listeners: capturedListeners })
+    attached = true
   }
 
   return Object.freeze({
@@ -257,14 +261,14 @@ export function createMcpAttach(
       // US3/T010: máquina de estados `active → closing → stopped` e remoção do registro no
       // WeakMap ao concluir (D2/D4), mantendo handlers idempotentes. O dispatcher permanece
       // instalado por design (D4) — o chamador continua dono do servidor em todos os momentos.
-    },
-  });
+    }
+  })
 }
 
 /**
  * Consulta registrada de anexações do servidor (uso interno dos testes/migrções da feature).
  * Retorna `undefined` para servidores nunca anexados; compara por identidade (WeakMap, D2).
  */
-export function getAttachRecord(server: http.Server): AttachRecord | undefined {
-  return attachedServers.get(server);
+export function getAttachRecord (server: http.Server): AttachRecord | undefined {
+  return attachedServers.get(server)
 }
