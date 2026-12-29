@@ -1,21 +1,7 @@
 {
-  "_comment": "Snippet para o package.json do recipe-server — skill `standard-style`. Instale as deps com: npm install -D standard ts-standard (e, só na via ESLint unificado: eslint eslint-config-standard @typescript-eslint/parser @typescript-eslint/eslint-plugin typescript). Adicione os campos abaixo ao package.json existente.",
+  "_comment": "Snippet para o package.json — skill `standard-style`. Gate atual: ESLint 9 + flat config (eslint.config.mjs na raiz); os CLIs standard/ts-standard foram removidos na migração. Instale as deps com: npm install -D eslint eslint-config-standard typescript-eslint globals eslint-plugin-import eslint-plugin-n eslint-plugin-promise (e mantenha .npmrc com legacy-peer-deps=true — peer eslint ^8 do eslint-config-standard@17).",
   "scripts": {
-    "lint": "standard && ts-standard",
-    "lint:fix": "standard --fix && ts-standard --fix"
-  },
-  "standard": {
-    "ignore": [
-      "dist/**",
-      "src/apollo/schemas/resolvers.d.ts",
-      "junit.xml"
-    ]
-  },
-  "ts-standard": {
-    "project": "./tsconfig.json",
-    "ignore": [
-      "dist/**",
-      "src/apollo/schemas/resolvers.d.ts"
-    ]
+    "lint": "eslint src",
+    "lint:fix": "eslint --fix src"
   }
 }

@@ -11,7 +11,7 @@ import { strict as assert } from 'node:assert'
 /**
  * Scaffold de módulo aderente ao Standard Style (skill `standard-style`).
  * Copie este arquivo como base para novos módulos JS/TS e adapte nomes/docs.
- * Valide sempre com: npx standard <arquivo> | npx ts-standard <arquivo>
+ * Valide sempre com: npm run lint (ou npx eslint <arquivo>).
  */
 
 const DEFAULT_LIMIT = 10
